@@ -1,0 +1,18 @@
+{
+  "name": "human-or-ai",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev": "pnpm --filter @hoa/web dev",
+    "dev:ws": "pnpm --filter @hoa/ws dev",
+    "build": "pnpm --filter @hoa/web build",
+    "test": "pnpm -r test",
+    "typecheck": "pnpm -r typecheck",
+    "db:up": "docker compose up -d postgres redis",
+    "db:migrate": "pnpm --filter @hoa/db migrate",
+    "db:retention": "pnpm --filter @hoa/db retention"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

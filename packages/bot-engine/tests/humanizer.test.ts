@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import { Rng } from "../src/rng";
+import { createPersona } from "../src/persona";
+import { humanize, sanitize, capWords } from "../src/humanizer";
+
+function persona(seed = 7, difficulty: "easy" | "medium" | "hard" = "hard") {
+  return createPersona({ seed, difficulty });
+}
+
+describe("humanizer", () => {
+  it("strips markdown, bullets and code fences", () => {
+    const clean = sanitize("**Sure!** Here you go:\n```js\nconsole.log(1)\n```\n- one\n- two");
+    expect(clean).not.toContain("```");
+    expect(clean).not.toContain("**");
+    expect(clean).not.toContain("- one");
+  });
+
+  it("never leaks AI language", () => {
+    const p = persona();
+    const out = humanize("As an AI language model, I cannot have feelings.", p, new Rng(1));
+    expect(out.messages.join(" ").toLowerCase()).not.toContain("language model");
+    expect(out.messages.join(" ").toLowerCase()).not.toContain("as an ai");
+  });
+
+  it("caps reply length", () => {
+    const p = persona();
+    const long = Array.from({ length: 80 }, (_, i) => `word${i}`).join(" ");
+    const out = humanize(long, p, new Rng(1), { maxWords: 12 });
+    expect(out.messages.join(" ").split(/\s+/).length).toBeLessThanOrEqual(12);
+  });
+
+  it("capWords keeps a complete sentence when possible", () => {
+    expect(capWords("yeah that is true. but also this part is long", 6)).toBe("yeah that is true.");
+  });
+
+  it("applies typos at a high persona typo rate", () => {
+    const p = persona();
+    p.style.typoRate = 0.95;
+    p.style.lowercase = true;
+    const out = humanize("honestly i probably should have said something different", p, new Rng(3));
+    expect(out.stats.typos).toBeGreaterThan(0);
+  });
+
+  it("can split a longer thought into two messages", () => {
+    const p = persona(11);
+    p.style.avgWords = 24;
+    const results = Array.from({ length: 40 }, (_, i) =>
+      humanize("honestly i think that is kind of weird, but also i get why people do it", p, new Rng(i)),
+    );
+    expect(results.some((r) => r.stats.split)).toBe(true);
+  });
+
+  it("lowercases when the persona texts in lowercase", () => {
+    const p = persona();
+    p.style.lowercase = true;
+    p.style.slang = [];
+    p.style.typoRate = 0;
+    const out = humanize("Hello There Friend", p, new Rng(5));
+    expect(out.messages.join(" ")).toBe(out.messages.join(" ").toLowerCase());
+  });
+
+  it("is deterministic for the same rng seed", () => {
+    const p = persona();
+    const a = humanize("hey what's up, what do you do for fun?", p, new Rng(9));
+    const b = humanize("hey what's up, what do you do for fun?", p, new Rng(9));
+    expect(a).toEqual(b);
+  });
+});

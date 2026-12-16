@@ -1,0 +1,260 @@
+import type { Difficulty, LatencyPlan, Persona, Tell, TurnMessage } from "@hoa/shared";
+import { adversarialGuidance, detectAdversarial, type AdversarialHit } from "./adversarial";
+import { humanize, type HumanizedReply } from "./humanizer";
+import { planLatency, planOpeningLatency } from "./latency";
+import { ConversationMemory } from "./memory";
+import { openingLine, buildSystemPrompt } from "./prompt";
+import { CannedProvider } from "./providers/canned";
+import type { LlmProvider } from "./providers/types";
+import { Rng } from "./rng";
+
+export interface BotTurn {
+  messages: TurnMessage[];
+  provider: string;
+  adversarial: AdversarialHit[];
+  stats: {
+    words: number;
+    typos: number;
+    emoji: number;
+    split: boolean;
+  };
+}
+
+export interface BotEngineOptions {
+  provider: LlmProvider;
+  maxTokens?: number;
+  temperature?: number;
+  timeoutMs?: number;
+  onAdversarial?: (hits: AdversarialHit[], playerText: string) => void;
+}
+
+export class BotEngine {
+  private provider: LlmProvider;
+  private maxTokens: number;
+  private temperature: number;
+  private timeoutMs: number;
+  private onAdversarial?: BotEngineOptions["onAdversarial"];
+
+  constructor(opts: BotEngineOptions) {
+    this.provider = opts.provider;
+    this.maxTokens = opts.maxTokens ?? 140;
+    this.temperature = opts.temperature ?? 0.95;
+    this.timeoutMs = opts.timeoutMs ?? 8000;
+    this.onAdversarial = opts.onAdversarial;
+  }
+
+  async opening(input: {
+    persona: Persona;
+    difficulty: Difficulty;
+    rng: Rng;
+    memory?: ConversationMemory;
+  }): Promise<BotTurn> {
+    const text = openingLine(input.persona);
+    const reply = humanize(text, input.persona, input.rng, { maxWords: 8 });
+    const messages: TurnMessage[] = reply.messages.map((message) => ({
+      text: message,
+      latency: planOpeningLatency(input.persona, message, input.difficulty, input.rng),
+    }));
+    for (const message of messages) input.memory?.add("partner", message.text);
+    return {
+      messages,
+      provider: "scripted",
+      adversarial: [],
+      stats: reply.stats,
+    };
+  }
+
+  async respond(input: {
+    persona: Persona;
+    memory: ConversationMemory;
+    playerText: string;
+    difficulty: Difficulty;
+    rng: Rng;
+  }): Promise<BotTurn> {
+    const hits = detectAdversarial(input.playerText);
+    if (hits.length > 0) this.onAdversarial?.(hits, input.playerText);
+
+    input.memory.add("player", input.playerText);
+
+    const system = buildSystemPrompt({
+      persona: input.persona,
+      memorySummary: input.memory.summary(),
+      adversarialGuidance: adversarialGuidance(hits),
+    });
+
+    const history = input.memory
+      .all()
+      .slice(0, -1)
+      .slice(-10)
+      .map((line) => ({
+        role: line.role === "player" ? ("user" as const) : ("assistant" as const),
+        content: line.text,
+      }));
+
+    let raw: string;
+    try {
+      raw = await this.provider.complete({
+        system,
+        messages: [...history, { role: "user", content: input.playerText }],
+        maxTokens: this.maxTokens,
+        temperature: this.temperature,
+        timeoutMs: this.timeoutMs,
+      });
+    } catch {
+      raw = await new CannedProvider().complete({
+        system,
+        messages: [{ role: "user", content: input.playerText }],
+      });
+    }
+
+    const reply: HumanizedReply = humanize(raw, input.persona, input.rng);
+
+    const messages: TurnMessage[] = reply.messages.map((message, index) => {
+      const latency: LatencyPlan = planLatency({
+        persona: input.persona,
+        replyText: message,
+        incomingText: input.playerText,
+        difficulty: input.difficulty,
+        rng: input.rng,
+        continuation: index > 0,
+      });
+      input.memory.add("partner", message);
+      return { text: message, latency };
+    });
+
+    return {
+      messages,
+      provider: this.provider.name,
+      adversarial: hits,
+      stats: reply.stats,
+    };
+  }
+}
+
+/** Post-game tells, derived from what actually happened in the match. */
+export function deriveTells(input: {
+  truth: "human" | "bot";
+  partnerMessages: { text: string; meta?: { latencyMs?: number; typos?: number; words?: number; split?: boolean } }[];
+  adversarialCategories: string[];
+  difficulty: Difficulty;
+}): Tell[] {
+  const msgs = input.partnerMessages;
+  const n = msgs.length;
+  const latencies = msgs.map((m) => m.meta?.latencyMs ?? 0).filter((v) => v > 0);
+  const avgLatency = latencies.length ? latencies.reduce((a, b) => a + b, 0) / latencies.length : 0;
+  const variance = latencies.length
+    ? latencies.reduce((sum, v) => sum + (v - avgLatency) ** 2, 0) / latencies.length
+    : 0;
+  const stdev = Math.sqrt(variance);
+  const typos = msgs.reduce((sum, m) => sum + (m.meta?.typos ?? 0), 0);
+  const doubleTexts = msgs.filter((m) => m.meta?.split).length;
+  const avgWords = n ? msgs.reduce((sum, m) => sum + (m.meta?.words ?? m.text.split(/\s+/).length), 0) / n : 0;
+  const questions = msgs.filter((m) => m.text.includes("?")).length;
+  const tells: Tell[] = [];
+
+  if (input.truth === "bot") {
+    if (n >= 3 && stdev < 900 && avgLatency > 0) {
+      tells.push({
+        id: "timing-consistent",
+        label: "Suspiciously consistent timing",
+        detail: `Replies landed every ~${(avgLatency / 1000).toFixed(1)}s, with almost no variation.`,
+        favors: "ai",
+        strength: "strong",
+      });
+    }
+    if (n >= 3 && typos === 0) {
+      tells.push({
+        id: "no-typos",
+        label: "Not a single typo",
+        detail: `${n} replies, zero typos or corrections.`,
+        favors: "ai",
+        strength: "medium",
+      });
+    }
+    if (avgWords >= 14) {
+      tells.push({
+        id: "long-tidy",
+        label: "Long, tidy replies",
+        detail: `Averaged ${avgWords.toFixed(1)} words per message, always well-formed.`,
+        favors: "ai",
+        strength: "medium",
+      });
+    }
+    if (n >= 3 && questions >= n - 1) {
+      tells.push({
+        id: "always-asks",
+        label: "Always asked something back",
+        detail: "Kept the conversation going perfectly, every single time.",
+        favors: "ai",
+        strength: "weak",
+      });
+    }
+    if (n >= 4 && doubleTexts === 0) {
+      tells.push({
+        id: "never-double-texted",
+        label: "Never double-texted",
+        detail: "Every thought arrived as one clean message.",
+        favors: "ai",
+        strength: "weak",
+      });
+    }
+    if (input.adversarialCategories.some((c) => c === "math" || c === "code")) {
+      tells.push({
+        id: "handled-trap",
+        label: "Handled your trap suspiciously well",
+        detail: "Your math/code bait didn't rattle them for long.",
+        favors: "ambiguous",
+        strength: "weak",
+      });
+    }
+  } else {
+    if (stdev > 1500) {
+      tells.push({
+        id: "uneven-timing",
+        label: "Wildly uneven reply speed",
+        detail: `Response times varied by ~${(stdev / 1000).toFixed(1)}s. Very human.`,
+        favors: "human",
+        strength: "strong",
+      });
+    }
+    if (typos > 0) {
+      tells.push({
+        id: "typos",
+        label: `${typos} typo${typos === 1 ? "" : "s"}`,
+        detail: "Humans fat-finger the keyboard. Bots rarely do.",
+        favors: "human",
+        strength: "medium",
+      });
+    }
+    if (doubleTexts > 0) {
+      tells.push({
+        id: "double-text",
+        label: "Double-texted",
+        detail: "Sent a follow-up before you answered.",
+        favors: "human",
+        strength: "medium",
+      });
+    }
+    if (avgWords < 8) {
+      tells.push({
+        id: "short-lazy",
+        label: "Short, lazy replies",
+        detail: `Averaged only ${avgWords.toFixed(1)} words.`,
+        favors: "human",
+        strength: "weak",
+      });
+    }
+  }
+
+  if (tells.length < 2) {
+    tells.push({
+      id: "vibes",
+      label: "Vibes were inconclusive",
+      detail: "No single tell decided it. That's the point of the game.",
+      favors: "ambiguous",
+      strength: "weak",
+    });
+  }
+
+  return tells.slice(0, 4);
+}
