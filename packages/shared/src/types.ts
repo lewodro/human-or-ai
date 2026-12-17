@@ -110,6 +110,8 @@ export interface RevealPayload {
   ratingBefore: number;
   ratingAfter: number;
   ratingDelta: number;
+  /** personal accuracy after this round, 0–1 */
+  accuracy?: number;
   shareText: string;
 }
 

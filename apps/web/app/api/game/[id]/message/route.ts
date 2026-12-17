@@ -29,15 +29,28 @@ export async function POST(
   if (!match.persona) {
     return NextResponse.json({ error: "human matches are handled by the websocket relay" }, { status: 409 });
   }
-  if (!allowed(`msg:${ip}`, 30, 60_000)) {
-    return NextResponse.json({ error: "slow down" }, { status: 429 });
-  }
 
-  let body: { text?: unknown };
+  let body: { text?: unknown; clientId?: unknown };
   try {
-    body = (await request.json()) as { text?: unknown };
+    body = (await request.json()) as { text?: unknown; clientId?: unknown };
   } catch {
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
+  }
+
+  const clientId = typeof body.clientId === "string" ? body.clientId.slice(0, 80) : undefined;
+  if (clientId) {
+    const cached = match.turnCache?.get(clientId);
+    if (cached) {
+      return NextResponse.json({
+        messages: cached,
+        timeLeftMs: Math.max(0, match.endsAt - Date.now()),
+        duplicate: true,
+      });
+    }
+  }
+
+  if (!allowed(`msg:${ip}`, 30, 60_000)) {
+    return NextResponse.json({ error: "slow down" }, { status: 429 });
   }
 
   const checked = checkMessage(typeof body.text === "string" ? body.text : "");
@@ -74,6 +87,11 @@ export async function POST(
       },
     });
   });
+
+  if (clientId) {
+    match.turnCache ??= new Map();
+    match.turnCache.set(clientId, turn.messages);
+  }
 
   const personaKey = personaProfileKey(match.persona);
   for (const hit of turn.adversarial) {

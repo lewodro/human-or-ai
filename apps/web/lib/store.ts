@@ -6,7 +6,9 @@ import type {
   PartnerKind,
   Persona,
   PersonaArchetype,
+  RevealPayload,
   Tell,
+  TurnMessage,
 } from "@hoa/shared";
 import type { ConversationMemory } from "@hoa/bot-engine";
 
@@ -58,6 +60,9 @@ export interface MatchState {
   adversarial: string[];
   voted: boolean;
   abandoned?: boolean;
+  votedAt?: number;
+  reveal?: RevealPayload;
+  turnCache?: Map<string, TurnMessage[]>;
 }
 
 export interface VoteRecord {

@@ -108,10 +108,13 @@ export async function POST(
     ratingBefore,
     ratingAfter: session.rating,
     ratingDelta,
+    accuracy: session.games > 0 ? session.wins / session.games : 0,
   };
   const reveal: RevealPayload = { ...base, shareText: buildShareText(base) };
 
   match.voted = true;
+  match.votedAt = Date.now();
+  match.reveal = reveal;
 
   store.recordVote({
     matchId: match.id,
