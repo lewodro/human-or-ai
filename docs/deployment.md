@@ -1,0 +1,97 @@
+# Deployment notes
+
+Target public URL: **https://humanorai.pages.dev**
+
+> **Status:** the web app has been verified as a standard Next.js production build
+> (`next build` + `next start`) and exercised end-to-end in Chrome against that build.
+> Nothing in this repository has been deployed to Cloudflare or anywhere else yet, and
+> the repository does not currently contain a Cloudflare adapter or `wrangler` config.
+
+## What is in the repo today
+
+- Next.js 15 App Router app in `apps/web`, with server route handlers under
+  `apps/web/app/api/*` (start, message, vote, state, leaderboard, analytics, report).
+- An in-memory store (`apps/web/lib/store.ts`) and in-memory rate/token buckets
+  (`apps/web/lib/limits.ts`). State is process-local and resets on restart.
+- A separate WebSocket relay in `apps/ws` for future human-vs-human play. The web
+  client does **not** connect to it yet.
+- Postgres schema and Redis helpers in `packages/db`, scaffolded but not wired into
+  the HTTP routes.
+
+Because the game depends on server route handlers and shared server-side state, it
+**cannot** be deployed as a static site (`next export` / plain Pages assets).
+
+## Option A — Node host (fastest path to a working launch)
+
+Any host that runs a long-lived Node server works: a VM, Fly.io, Railway, Render,
+a container platform, or Vercel's Node runtime.
+
+```bash
+pnpm install --frozen-lockfile
+pnpm build
+pnpm start            # next start on :3000
+```
+
+Set at minimum:
+
+| Variable | Value |
+| --- | --- |
+| `NEXT_PUBLIC_APP_URL` | `https://humanorai.pages.dev` (or the real origin) |
+| `LLM_PROVIDER` | `deepseek` (or `canned` for a zero-key demo) |
+| `DEEPSEEK_API_KEY` | server-side key, never exposed to the browser |
+| `SEED_DEMO` | `false` in production |
+
+Caveats:
+
+- The in-memory store means leaderboards, sessions, and matches disappear on restart
+  and are not shared between instances. Run **one** instance until a durable store is
+  wired in, or accept resets.
+- If you run more than one instance, rate limits and token budgets are per process.
+
+## Option B — Cloudflare (the `humanorai.pages.dev` target)
+
+There are two distinct Cloudflare paths, and they are not interchangeable:
+
+1. **Cloudflare Workers + OpenNext** (`@opennextjs/cloudflare`). This is the current
+   supported way to run a full Next.js app on Cloudflare. It produces a Worker, not a
+   static Pages upload, and normally serves from `*.workers.dev` or a custom domain.
+   It requires adding the adapter, a `wrangler` config, and a build/deploy script.
+2. **Cloudflare Pages + `@cloudflare/next-on-pages`**. This targets a Pages project
+   (and therefore a `*.pages.dev` hostname), but every dynamic route must run on the
+   Edge runtime. This repo's route handlers have not been audited or converted for
+   that constraint.
+
+Either path also needs a **durable, shared state layer**. The current in-memory store
+is per isolate: two requests can land on different isolates and see different matches
+or leaderboards. Before a public launch on Cloudflare, replace it with one of:
+
+- Durable Objects (match + rate-limit state), or
+- KV / D1 for sessions and leaderboards plus a queue or Durable Object for active
+  matches, or
+- the existing Postgres + Redis adapters, hosted externally (for example Neon +
+  Upstash) and wired into the route handlers.
+
+Do not point `humanorai.pages.dev` at this build until that work is done and the
+deployment has been tested on the real host. No adapter was added in this pass because
+an untested Cloudflare config would be worse than an explicit, honest gap.
+
+## Pre-launch checklist
+
+- [ ] Choose the host and confirm the adapter/runtime is supported.
+- [ ] Wire a durable store for sessions, matches, votes, weekly points, and rate limits.
+- [ ] Set `NEXT_PUBLIC_APP_URL` to the production origin so share cards and metadata
+      use the right link.
+- [ ] Set `DEEPSEEK_API_KEY` and keep `SEED_DEMO=false`.
+- [ ] Confirm the 18+ gate, terms, report flow, and moderation list are appropriate for
+      the audience you are launching to.
+- [ ] Add error monitoring and a server-side log for failed LLM calls.
+- [ ] Re-run `pnpm test`, `pnpm typecheck`, `pnpm build`, and
+      `BASE_URL=https://your-origin node scripts/shots.mjs` against production.
+- [ ] Run Lighthouse on the deployed origin (not run in this pass).
+- [ ] Test on a real iPhone and a real Android device, including Safari.
+
+## Rollback
+
+The app is stateless apart from the store. For a Node host, redeploy the previous
+build; for Cloudflare, roll back the Worker/Pages deployment in the dashboard. Because
+the current store is in memory, a restart also clears all game data.
