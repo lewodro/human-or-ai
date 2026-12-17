@@ -6,13 +6,17 @@
     "dev": "pnpm --filter @hoa/web dev",
     "dev:ws": "pnpm --filter @hoa/ws dev",
     "build": "pnpm --filter @hoa/web build",
+    "start": "pnpm --filter @hoa/web start",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
+    "test:e2e": "node scripts/shots.mjs",
+    "assets": "node scripts/assets.mjs",
     "db:up": "docker compose up -d postgres redis",
     "db:migrate": "pnpm --filter @hoa/db migrate",
     "db:retention": "pnpm --filter @hoa/db retention"
   },
   "devDependencies": {
+    "playwright": "^1.66.0",
     "typescript": "^5.7.2"
   }
 }
