@@ -2,6 +2,10 @@
 
 import { useEffect, useState } from "react";
 import type { LeaderboardEntry, LeaderboardScope } from "@hoa/shared";
+import { countryLabel } from "@/lib/country";
+import { cn } from "@/lib/cn";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/ui/States";
+import { LeaderboardRow } from "./leaderboard/LeaderboardRow";
 
 interface ApiResponse {
   scope: LeaderboardScope;
@@ -18,9 +22,9 @@ interface ApiResponse {
 }
 
 const TABS: { id: LeaderboardScope; label: string }[] = [
-  { id: "global", label: "global" },
-  { id: "weekly", label: "weekly" },
-  { id: "country", label: "my country" },
+  { id: "global", label: "All time" },
+  { id: "weekly", label: "This week" },
+  { id: "country", label: "My country" },
 ];
 
 export function LeaderboardTabs() {
@@ -28,6 +32,7 @@ export function LeaderboardTabs() {
   const [data, setData] = useState<ApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -36,11 +41,11 @@ export function LeaderboardTabs() {
     fetch(`/api/leaderboard?scope=${scope}`)
       .then(async (res) => {
         const json = (await res.json()) as ApiResponse & { error?: string };
-        if (!res.ok) throw new Error(json.error ?? "failed to load");
+        if (!res.ok) throw new Error(json.error ?? "Failed to load the leaderboard");
         if (alive) setData(json);
       })
       .catch((err: unknown) => {
-        if (alive) setError(err instanceof Error ? err.message : "failed to load");
+        if (alive) setError(err instanceof Error ? err.message : "Failed to load the leaderboard");
       })
       .finally(() => {
         if (alive) setLoading(false);
@@ -48,94 +53,102 @@ export function LeaderboardTabs() {
     return () => {
       alive = false;
     };
-  }, [scope]);
+  }, [scope, reloadKey]);
+
+  const entries = data?.entries ?? [];
+  const podium = entries.slice(0, 3);
+  const rest = entries.slice(3);
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-4">
-        <div className="panel p-4">
-          <div className="label">you</div>
-          <div className="mt-1 truncate text-sm text-fg">{data?.you.handle ?? "…"}</div>
-        </div>
-        <Stat label="rating" value={data?.you.rating ?? "…"} />
-        <Stat label="streak" value={data?.you.streak ?? "…"} />
-        <Stat label="record" value={data ? `${data.you.wins}–${data.you.games - data.you.wins}` : "…"} />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setScope(tab.id)}
-            className={`rounded-md border px-3 py-1.5 text-xs transition ${
-              scope === tab.id
-                ? "border-neon/40 bg-neon/10 text-neon"
-                : "border-line text-muted hover:border-muted hover:text-fg"
-            }`}
-          >
-            {tab.id === "country" && data?.country ? `${tab.label} · ${data.country}` : tab.label}
-          </button>
-        ))}
-        <span className="ml-auto text-[10px] text-muted">top 25 · elo rating</span>
-      </div>
-
-      <div className="panel overflow-hidden">
-        <div className="grid grid-cols-[40px_1fr_70px_70px_60px] gap-2 border-b border-line px-4 py-2 text-[10px] uppercase tracking-[0.14em] text-muted sm:grid-cols-[48px_1fr_90px_80px_80px_80px]">
-          <span>#</span>
-          <span>player</span>
-          <span className="text-right">rating</span>
-          <span className="text-right">w/g</span>
-          <span className="text-right">strk</span>
-          <span className="hidden text-right sm:block">weekly</span>
-        </div>
-
-        {loading && (
-          <div className="space-y-2 p-4">
-            {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-8 animate-pulse rounded bg-line/50" />
-            ))}
-          </div>
-        )}
-
-        {!loading && error && <div className="p-4 text-xs text-danger">{error}</div>}
-
-        {!loading && !error && data && data.entries.length === 0 && (
-          <div className="p-8 text-center text-xs text-muted">
-            no ranked players here yet. finish a round and you&apos;ll be first.
-          </div>
-        )}
-
-        {!loading &&
-          !error &&
-          data?.entries.map((entry) => (
-            <div
-              key={`${entry.rank}-${entry.handle}`}
-              className={`grid grid-cols-[40px_1fr_70px_70px_60px] items-center gap-2 border-b border-line/50 px-4 py-2.5 text-xs last:border-0 sm:grid-cols-[48px_1fr_90px_80px_80px_80px] ${
-                entry.handle === data.you.handle ? "bg-neon/5" : "hover:bg-white/[0.02]"
-              }`}
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="inline-flex rounded-full border border-line bg-surface p-1" role="tablist" aria-label="Leaderboard scope">
+          {TABS.map((tab) => (
+            <button
+              key={tab.id}
+              role="tab"
+              aria-selected={scope === tab.id}
+              onClick={() => setScope(tab.id)}
+              className={cn(
+                "tap rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors sm:px-4",
+                scope === tab.id ? "bg-ink text-paper" : "text-muted hover:text-ink",
+              )}
             >
-              <span className={`tabular-nums ${entry.rank <= 3 ? "text-amber" : "text-muted"}`}>
-                {String(entry.rank).padStart(2, "0")}
-              </span>
-              <span className="min-w-0 truncate">
-                <span className="text-fg">{entry.handle}</span>{" "}
-                <span className="text-[10px] text-muted">{entry.country !== "XX" ? entry.country : ""}</span>
-              </span>
-              <span className="text-right tabular-nums text-fg">{entry.rating}</span>
-              <span className="text-right tabular-nums text-muted">
-                {entry.wins}/{entry.games}
-              </span>
-              <span className={`text-right tabular-nums ${entry.streak > 0 ? "text-amber" : "text-muted"}`}>
-                {entry.streak}
-              </span>
-              <span className="hidden text-right tabular-nums text-muted sm:block">{entry.weeklyPoints}</span>
-            </div>
+              {tab.label}
+            </button>
           ))}
+        </div>
+        <span className="text-[10px] uppercase tracking-[0.16em] text-faint">
+          {scope === "weekly" ? "points this week" : "elo rating"} · top 25
+        </span>
       </div>
 
-      <p className="text-[10px] leading-relaxed text-muted">
-        Anonymous sessions expire with your cookie. Ratings update after each vote; weekly points reset every Monday
-        (UTC) in production. Demo entries are seeded in local dev only.
+      <div className="grid gap-3 sm:grid-cols-4">
+        <div className="rounded-[1.25rem] border border-ink/15 bg-lime/40 p-4 sm:col-span-1">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-ink/60">You</div>
+          <div className="mt-1 truncate font-display text-lg font-bold">{data?.you.handle ?? "…"}</div>
+          <div className="text-[10px] text-ink/60">
+            {data ? `${data.you.wins}/${data.you.games} correct` : "loading"}
+          </div>
+        </div>
+        <Stat label="Rating" value={data?.you.rating ?? "…"} />
+        <Stat label="Streak" value={data?.you.streak ?? "…"} />
+        <Stat label="This week" value={data?.you.weeklyPoints ?? "…"} />
+      </div>
+
+      {loading && (
+        <div className="rounded-[1.5rem] border border-line bg-surface">
+          <LoadingRows rows={6} />
+        </div>
+      )}
+
+      {!loading && error && (
+        <ErrorState body={error} onRetry={() => setReloadKey((k) => k + 1)} />
+      )}
+
+      {!loading && !error && entries.length === 0 && (
+        <EmptyState
+          title="Nobody's ranked here yet."
+          body={
+            scope === "country"
+              ? `No completed rounds from ${countryLabel(data?.country ?? "XX")} yet. Play one and you're first.`
+              : "Finish a round and this board starts filling up. No fake players, no inflated numbers."
+          }
+          action={
+            <a href="/play" className="text-xs font-semibold text-ink underline underline-offset-4">
+              Play a round →
+            </a>
+          }
+        />
+      )}
+
+      {!loading && !error && podium.length > 0 && (
+        <div className="grid gap-3 sm:grid-cols-3">
+          {podium.map((entry) => (
+            <Podium key={`${entry.rank}-${entry.handle}`} entry={entry} />
+          ))}
+        </div>
+      )}
+
+      {!loading && !error && rest.length > 0 && (
+        <div className="overflow-hidden rounded-[1.5rem] border border-line bg-surface">
+          <div className="grid grid-cols-[32px_1fr_auto] gap-3 border-b border-line px-4 py-2 text-[9px] font-semibold uppercase tracking-[0.16em] text-faint sm:grid-cols-[44px_1fr_80px_70px_60px_70px]">
+            <span>#</span>
+            <span>Player</span>
+            <span className="text-right">Elo</span>
+            <span className="hidden text-right sm:block">Acc.</span>
+            <span className="hidden text-right sm:block">Streak</span>
+            <span className="hidden text-right sm:block">Week</span>
+          </div>
+          {rest.map((entry) => (
+            <LeaderboardRow key={`${entry.rank}-${entry.handle}`} entry={entry} showWeekly={scope === "weekly"} />
+          ))}
+        </div>
+      )}
+
+      <p className="text-[10px] leading-relaxed text-faint">
+        No account needed — your anonymous session lives in a cookie. Elo updates after every guess, and weekly points
+        reset on Monday (UTC).
       </p>
     </div>
   );
@@ -143,9 +156,37 @@ export function LeaderboardTabs() {
 
 function Stat({ label, value }: { label: string; value: string | number }) {
   return (
-    <div className="panel p-4">
-      <div className="label">{label}</div>
-      <div className="mt-1 text-sm tabular-nums text-fg">{value}</div>
+    <div className="rounded-[1.25rem] border border-line bg-surface p-4">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-faint">{label}</div>
+      <div className="mt-1 font-display text-lg font-bold tabular-nums">{value}</div>
+    </div>
+  );
+}
+
+function Podium({ entry }: { entry: LeaderboardEntry }) {
+  const first = entry.rank === 1;
+  return (
+    <div
+      className={cn(
+        "rounded-[1.5rem] border p-5",
+        first ? "border-ink/15 bg-lime/40" : "border-line bg-surface",
+      )}
+    >
+      <div className="flex items-center justify-between">
+        <span className="font-display text-xs font-bold text-muted">#{entry.rank}</span>
+        {first && (
+          <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-ink/60">top of the pile</span>
+        )}
+      </div>
+      <div className="mt-6 truncate font-display text-xl font-bold">{entry.handle}</div>
+      <div className="text-[10px] text-muted">
+        {entry.country === "XX" ? "somewhere" : entry.country} · {entry.games}{" "}
+        {entry.games === 1 ? "round" : "rounds"}
+      </div>
+      <div className="mt-3 flex items-baseline gap-1.5">
+        <span className="font-display text-3xl font-bold tabular-nums">{entry.rating}</span>
+        <span className="text-[10px] text-muted">elo</span>
+      </div>
     </div>
   );
 }
