@@ -1,120 +1,210 @@
 import Link from "next/link";
-import { TypingDots } from "@/components/TypingDots";
+import { ArrowRight } from "lucide-react";
+import { AiCharacter, AnonymousOrb, HumanCharacter } from "@/components/brand/Characters";
+import { HeroScene } from "@/components/brand/HeroScene";
+import { ExampleChat } from "@/components/ExampleChat";
+import { ButtonLink } from "@/components/ui/Button";
 
 const STEPS = [
   {
     n: "01",
-    title: "chat for 90s",
-    body: "Anonymous. Free text. Typing indicators. The other side might be a person in a queue or a language model wearing a persona.",
+    title: "Meet a stranger",
+    body: "No profile, no name, no photo. Just an anonymous chat window and 90 seconds on the clock.",
+    art: <AnonymousOrb className="h-16 w-16" />,
   },
   {
     n: "02",
-    title: "make the call",
-    body: "Human or AI, plus a confidence slider from 50 to 100%. Confidence pays both ways: bigger win, bigger loss.",
+    title: "Talk about anything",
+    body: "Ask something weird. Talk about your day. Say nothing at all. It's a conversation, not a quiz.",
+    art: (
+      <div className="flex flex-col gap-1.5">
+        <span className="w-fit rounded-full rounded-bl-sm bg-human px-3 py-1.5 text-xs font-medium text-on-color">what's your take?</span>
+        <span className="ml-6 w-fit rounded-full rounded-br-sm bg-ink px-3 py-1.5 text-xs font-medium text-paper">lol idk. you?</span>
+      </div>
+    ),
   },
   {
     n: "03",
-    title: "read the tells",
-    body: "The reveal shows what actually happened: reply timing, typos, double texts, question rate. Then the leaderboard updates.",
+    title: "Decide who's real",
+    body: "Human or AI? Pick one, set your confidence, and find out whether your instincts are worth trusting.",
+    art: (
+      <div className="flex items-center gap-2">
+        <span className="grid h-11 w-11 place-items-center rounded-full bg-human text-sm font-bold text-on-color">H</span>
+        <span className="grid h-11 w-11 place-items-center rounded-full bg-ai text-sm font-bold text-on-color">AI</span>
+      </div>
+    ),
   },
 ];
 
 export default function HomePage() {
   return (
-    <div className="flex flex-col gap-12 pt-6 sm:gap-16 sm:pt-12">
-      <section className="grid gap-10 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
-        <div>
-          <div className="chip mb-5">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-neon" />
-            live · phase a
-          </div>
-          <h1 className="text-5xl font-bold leading-[0.95] tracking-tighter sm:text-7xl">
-            HUMAN
-            <span className="text-muted"> or </span>
-            <span className="glow text-neon">AI?</span>
-          </h1>
-          <p className="mt-6 max-w-xl text-sm leading-relaxed text-muted sm:text-base">
-            90 seconds. One anonymous stranger. Chat about anything, then bet on what you were talking to.
-            Real people and language models answer the same way. Most players can&apos;t tell.
-          </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/play" className="btn btn-primary px-6 py-3 text-base">
-              ▶ play now
-            </Link>
-            <Link href="/leaderboard" className="btn btn-ghost px-5 py-3">
-              leaderboard
-            </Link>
-          </div>
-          <div className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-[11px] text-muted">
-            <span>
-              <span className="text-fg">90s</span> per round
-            </span>
-            <span>
-              <span className="text-fg">50–100%</span> confidence bet
-            </span>
-            <span>
-              <span className="text-fg">+100</span> per correct read
-            </span>
-          </div>
-        </div>
-
-        <div className="panel overflow-hidden">
-          <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
-            <span className="text-[11px] text-muted">~/match/7f3a</span>
-            <span className="chip">01:12 left</span>
-          </div>
-          <div className="space-y-3 p-4 text-[13px] sm:text-sm">
-            <div className="text-muted">
-              <span className="text-violet">stranger:</span> hey, what do you do for fun
-            </div>
-            <div className="text-fg">
-              <span className="text-neon">you:</span> mostly games and cooking. you?
-            </div>
-            <div className="text-muted">
-              <span className="text-violet">stranger:</span> lol idk, work and sleep mostly
-            </div>
-            <div className="text-muted">
-              <span className="text-violet">stranger:</span> what are you making
-            </div>
-            <div className="flex items-center gap-2 text-muted">
-              <span className="text-violet">stranger</span> <TypingDots />
+    <div>
+      {/* hero */}
+      <section className="mx-auto w-full max-w-6xl px-5 pb-10 pt-10 sm:pt-16 lg:pt-20">
+        <div className="grid items-center gap-8 lg:grid-cols-[1.04fr_0.96fr] lg:gap-6">
+          <div className="max-w-xl">
+            <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.22em] text-muted">
+              <span className="h-1.5 w-1.5 rounded-full bg-human" /> human
+              <span className="font-normal text-faint">or</span>
+              <span className="h-1.5 w-1.5 rounded-full bg-ai" /> ai
+            </p>
+            <h1 className="mt-5 font-display text-[clamp(3rem,8.6vw,5.5rem)] font-bold leading-[0.9] tracking-[-0.065em]">
+              Can you tell{" "}
+              <span className="relative inline-block whitespace-nowrap">
+                who&apos;s real?
+                <svg
+                  className="absolute -bottom-1 left-0 w-full sm:-bottom-2"
+                  viewBox="0 0 300 14"
+                  preserveAspectRatio="none"
+                  aria-hidden="true"
+                >
+                  <path d="M3 10c60-7 130-8 294-3" stroke="var(--ai)" strokeWidth="7" strokeLinecap="round" fill="none" />
+                </svg>
+              </span>
+            </h1>
+            <p className="mt-7 max-w-md text-base leading-relaxed text-muted sm:text-lg">
+              You have 90 seconds to chat with a stranger. Then make your guess:{" "}
+              <span className="font-medium text-ink">human or AI?</span>
+            </p>
+            <div className="mt-8 flex flex-wrap items-center gap-4">
+              <ButtonLink href="/play" size="lg" className="group">
+                Play now
+                <ArrowRight size={18} className="transition-transform group-hover:translate-x-0.5" />
+              </ButtonLink>
+              <span className="text-xs text-muted">Free to play. No account needed.</span>
             </div>
           </div>
-          <div className="border-t border-line p-4">
-            <div className="label mb-2">your call</div>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded border border-line px-3 py-2 text-center text-xs text-muted">human</div>
-              <div className="rounded border border-neon/40 bg-neon/5 px-3 py-2 text-center text-xs text-neon">
-                ai
-              </div>
-            </div>
-            <div className="mt-4 h-1 rounded bg-line">
-              <div className="h-1 w-2/3 rounded bg-neon" />
-            </div>
-            <div className="mt-1 flex justify-between text-[10px] text-muted">
-              <span>confidence</span>
-              <span>70%</span>
-            </div>
-          </div>
+          <HeroScene />
         </div>
       </section>
 
-      <section>
-        <div className="mb-4 flex items-baseline justify-between">
-          <h2 className="text-sm uppercase tracking-[0.2em] text-muted">how it works</h2>
-          <span className="text-[11px] text-muted">no signup · anonymous session</span>
+      {/* statement */}
+      <section className="border-y border-line bg-surface/45">
+        <div className="mx-auto w-full max-w-6xl px-5 py-14 sm:py-20">
+          <p className="max-w-4xl font-display text-[clamp(1.65rem,4.2vw,3rem)] font-medium leading-[1.12] tracking-[-0.04em]">
+            The internet is full of strangers.
+            <span className="text-muted"> Some of them aren&apos;t people.</span>
+          </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+      </section>
+
+      {/* how to play */}
+      <section id="how" className="mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-16 sm:py-24">
+        <div className="flex items-end justify-between gap-4">
+          <h2 className="font-display text-3xl font-bold leading-none tracking-tight sm:text-5xl">
+            Three steps.
+            <br />
+            Ninety seconds.
+          </h2>
+          <span className="hidden pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted sm:block">
+            How to play
+          </span>
+        </div>
+
+        <ol className="mt-10 divide-y divide-line border-t border-line">
           {STEPS.map((step) => (
-            <div key={step.n} className="panel p-5">
-              <div className="mb-3 flex items-center justify-between">
-                <span className="text-[11px] text-neon">{step.n}</span>
-                <span className="h-px flex-1 bg-line" />
+            <li key={step.n} className="grid items-center gap-4 py-8 sm:grid-cols-[76px_1fr_auto] sm:gap-8">
+              <span className="font-display text-4xl font-bold leading-none text-human-deep sm:text-5xl">
+                {step.n}
+              </span>
+              <div>
+                <h3 className="font-display text-xl font-semibold tracking-tight sm:text-2xl">{step.title}</h3>
+                <p className="mt-1.5 max-w-lg text-sm leading-relaxed text-muted">{step.body}</p>
               </div>
-              <h3 className="mb-2 text-sm font-semibold">{step.title}</h3>
-              <p className="text-xs leading-relaxed text-muted">{step.body}</p>
-            </div>
+              <div className="hidden pb-1 sm:block">{step.art}</div>
+            </li>
           ))}
+        </ol>
+      </section>
+
+      {/* example chat */}
+      <section className="mx-auto w-full max-w-6xl px-5 py-16 sm:py-20">
+        <div className="grid items-center gap-12 lg:grid-cols-[0.85fr_1.15fr]">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-muted">A round, in miniature</p>
+            <h2 className="mt-3 font-display text-4xl font-bold leading-[0.95] tracking-tight sm:text-5xl">
+              It starts normal.
+              <br />
+              Then it gets weird.
+            </h2>
+            <p className="mt-5 max-w-sm text-sm leading-relaxed text-muted sm:text-base">
+              Every round is different because every stranger is different. Some are chatty. Some answer in three
+              words. Some ask you a question you weren&apos;t ready for.
+            </p>
+            <div className="mt-6 flex items-center gap-3 text-[11px] text-muted">
+              <span className="rounded-full bg-lime px-2.5 py-1 font-bold uppercase tracking-[0.14em] text-on-color">
+                example
+              </span>
+              not a live conversation
+            </div>
+          </div>
+          <ExampleChat />
+        </div>
+      </section>
+
+      {/* two strangers */}
+      <section className="mx-auto w-full max-w-6xl px-5 py-16 sm:py-20">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <h2 className="font-display text-3xl font-bold tracking-tight sm:text-5xl">Two kinds of strangers.</h2>
+          <p className="max-w-xs text-xs leading-relaxed text-muted">
+            They show up in the same chat window, with the same bubbles and the same typing dots. You only find out after.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <article className="group relative min-h-[320px] overflow-hidden rounded-[2rem] bg-human p-7 text-on-color sm:min-h-[360px] sm:p-9">
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-on-color/60">Exhibit A</p>
+            <h3 className="mt-2 max-w-[14rem] font-display text-3xl font-bold leading-[1.02] tracking-tight sm:text-4xl">
+              A person. Probably.
+            </h3>
+            <p className="mt-3 max-w-[17rem] text-sm leading-relaxed text-on-color/75">
+              Types fast. Makes typos. Gets distracted. Might be at work, might be in bed, might be boring on purpose.
+            </p>
+            <HumanCharacter
+              mood="happy"
+              className="absolute -bottom-8 -right-6 h-48 w-48 transition-transform duration-700 group-hover:-rotate-3 sm:h-56 sm:w-56"
+            />
+          </article>
+
+          <article className="group relative min-h-[320px] overflow-hidden rounded-[2rem] bg-ai p-7 text-on-color sm:min-h-[360px] sm:p-9">
+            <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-on-color/60">Exhibit B</p>
+            <h3 className="mt-2 max-w-[14rem] font-display text-3xl font-bold leading-[1.02] tracking-tight sm:text-4xl">
+              A machine. Maybe.
+            </h3>
+            <p className="mt-3 max-w-[17rem] text-sm leading-relaxed text-on-color/75">
+              Polite. Quick. Suspiciously well-punctuated. Or pretending to be tired, bored, and bad at texting.
+            </p>
+            <AiCharacter
+              mood="curious"
+              className="absolute -bottom-8 -right-6 h-48 w-48 transition-transform duration-700 group-hover:rotate-3 sm:h-56 sm:w-56"
+            />
+          </article>
+        </div>
+        <p className="mt-4 text-center text-[11px] text-faint">
+          Both are played by something. One of them is a person.
+        </p>
+      </section>
+
+      {/* closing cta */}
+      <section className="mx-auto w-full max-w-6xl px-5 py-16 sm:py-20">
+        <div className="relative overflow-hidden rounded-[2.5rem] border border-line bg-surface px-6 py-14 text-center sm:px-16 sm:py-20">
+          <div className="flex items-end justify-center gap-1">
+            <HumanCharacter mood="curious" className="h-20 w-20 sm:h-24 sm:w-24" animated={false} />
+            <span className="mb-8 font-display text-xl font-bold text-muted">?</span>
+            <AiCharacter mood="happy" className="h-20 w-20 sm:h-24 sm:w-24" animated={false} />
+          </div>
+          <h2 className="mt-5 font-display text-4xl font-bold tracking-tight sm:text-6xl">Think you can tell?</h2>
+          <p className="mt-3 text-sm text-muted sm:text-base">90 seconds. One stranger. One guess.</p>
+          <ButtonLink href="/play" size="lg" className="mt-8">
+            Play a round
+            <ArrowRight size={18} />
+          </ButtonLink>
+          <p className="mt-4 text-[11px] text-faint">
+            18+ · some partners are AI ·{" "}
+            <Link href="/terms" className="underline decoration-line underline-offset-4 hover:text-ink">
+              the rules
+            </Link>
+          </p>
         </div>
       </section>
     </div>
