@@ -1,0 +1,508 @@
+{
+  "base": "http://localhost:3001",
+  "at": "2026-12-17T21:44:20.228Z",
+  "checks": [
+    {
+      "name": "landing headline present",
+      "ok": true,
+      "detail": "Can you tell who's real?"
+    },
+    {
+      "name": "landing metadata (title/og/twitter)",
+      "ok": true,
+      "detail": "Human or AI? Can you tell who's real? · https://humanorai.pages.dev/og.png"
+    },
+    {
+      "name": "landing desktop has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"innerWidth\":1440,\"offenders\":[\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\"]}"
+    },
+    {
+      "name": "keyboard focus starts on skip link",
+      "ok": true,
+      "detail": "Skip to content"
+    },
+    {
+      "name": "skip link jumps to main content",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "next tab stop is an interactive control",
+      "ok": true,
+      "detail": "Play now"
+    },
+    {
+      "name": "example chat responds to guess",
+      "ok": true,
+      "detail": "A machine. Maybe. No spoilers. That's the game."
+    },
+    {
+      "name": "leaderboard renders (entries or honest empty state)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "404 page renders",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "legacy /admin/analytics redirects to /insights",
+      "ok": true,
+      "detail": "http://localhost:3001/insights"
+    },
+    {
+      "name": "state endpoint hides partner identity before vote",
+      "ok": true,
+      "detail": "match m_718319…"
+    },
+    {
+      "name": "confidence slider accepts 90%",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "locked acknowledgement is shown before the reveal",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "correct reveal copy (AI)",
+      "ok": true,
+      "detail": "THE REVEAL | You saw right through it. | "
+    },
+    {
+      "name": "reveal shows both truth and guess",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "share card filenames",
+      "ok": true,
+      "detail": "human-or-ai-square.png, human-or-ai-wide.png"
+    },
+    {
+      "name": "copy text puts result + url on clipboard",
+      "ok": true,
+      "detail": "I was 90% sure I was talking to an AI. / It was AI. / Can you tell the difference? / https://humanorai.pages.dev"
+    },
+    {
+      "name": "X intent link encodes result",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reveal survives a page refresh",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "conversation resumes after refresh",
+      "ok": true,
+      "detail": "m_82687a…"
+    },
+    {
+      "name": "no guess is preselected",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "incorrect reveal copy (human guess)",
+      "ok": true,
+      "detail": "THE REVEAL | The machine fooled you. | "
+    },
+    {
+      "name": "incorrect reveal does not shame the player",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "play again starts a fresh round quickly",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "play idle mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\",\"span.h-1.5.w-1.5.rounded-full\"]}"
+    },
+    {
+      "name": "mobile chat fits viewport without page overflow",
+      "ok": true,
+      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":52.5,\"scrollW\":390,\"innerW\":390}"
+    },
+    {
+      "name": "mobile send button is at least 44px",
+      "ok": true,
+      "detail": "44×44"
+    },
+    {
+      "name": "composer stays visible with keyboard-sized viewport",
+      "ok": true,
+      "detail": "{\"sendBottom\":480,\"vh\":520,\"visible\":true}"
+    },
+    {
+      "name": "guess screen mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\"]}"
+    },
+    {
+      "name": "reveal mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\"]}"
+    },
+    {
+      "name": "leaderboard ranks real sessions after rounds were played",
+      "ok": true,
+      "detail": "0 rows + 2 podium"
+    },
+    {
+      "name": "leaderboard weekly tab switches",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "insights page renders with real aggregates",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "insights pluralises sample size correctly",
+      "ok": true,
+      "detail": "finished votes"
+    },
+    {
+      "name": "/ @ 320px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 320px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 320px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 320px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 320px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/ @ 375px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 375px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 375px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 375px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 375px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/ @ 390px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 390px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 390px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 390px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 390px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/ @ 430px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 430px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 430px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 430px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 430px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/ @ 768px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 768px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 768px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 768px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 768px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/ @ 1024px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 1024px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 1024px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 1024px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 1024px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/ @ 1440px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 1440px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 1440px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 1440px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 1440px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/ @ 1920px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/leaderboard @ 1920px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/insights @ 1920px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/terms @ 1920px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "/play @ 1920px no horizontal overflow",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "mobile landscape conversation has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":844,\"innerWidth\":844,\"offenders\":[\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\",\"span.flex.items-center.gap-6\",\"div.flex.items-center.gap-6\"]}"
+    },
+    {
+      "name": "state endpoint hides partner identity before vote",
+      "ok": true,
+      "detail": "match m_83f1c6…"
+    },
+    {
+      "name": "confidence slider accepts 80%",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dark reveal renders",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "reduced motion: reveal is immediate and skips locked stage",
+      "ok": true,
+      "detail": "79ms"
+    },
+    {
+      "name": "reduced motion: decorative animation is suppressed",
+      "ok": true,
+      "detail": "1e-05s"
+    },
+    {
+      "name": "age gate shows on first visit",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "age gate dismisses and remembers",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "theme toggle switches to dark and persists",
+      "ok": true,
+      "detail": "rgb(245, 242, 234) → rgb(23, 23, 20)"
+    },
+    {
+      "name": "dark theme persists after reload",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "start response has no identity/persona leak",
+      "ok": true,
+      "detail": "durationMs,endsAt,matchId,opening,rating,startedAt,streak"
+    },
+    {
+      "name": "message validation rejects empty text",
+      "ok": true,
+      "detail": "422"
+    },
+    {
+      "name": "message validation rejects malformed JSON",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "name": "message response only exposes text + latency",
+      "ok": true,
+      "detail": "messages,timeLeftMs"
+    },
+    {
+      "name": "idempotent clientId returns the cached turn",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "vote validation rejects invalid guess/confidence",
+      "ok": true,
+      "detail": "422/422/422"
+    },
+    {
+      "name": "vote scores server-side (80% correct → +80)",
+      "ok": true,
+      "detail": "correct=true points=80"
+    },
+    {
+      "name": "double vote is rejected",
+      "ok": true,
+      "detail": "409"
+    },
+    {
+      "name": "message after vote is rejected",
+      "ok": true,
+      "detail": "409"
+    },
+    {
+      "name": "leaderboard API returns entries + you",
+      "ok": true,
+      "detail": "country,entries,scope,updatedAt,you"
+    },
+    {
+      "name": "report endpoint accepts a report",
+      "ok": true,
+      "detail": "200"
+    },
+    {
+      "name": "another session cannot read or vote on a match",
+      "ok": true,
+      "detail": "status 404"
+    }
+  ],
+  "consoleErrors": [
+    "http://localhost:3001/this-page-does-not-exist :: Failed to load resource: the server responded with a status of 404 (Not Found)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 400 (Bad Request)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 409 (Conflict)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 409 (Conflict)",
+    "http://localhost:3001/ :: Failed to load resource: the server responded with a status of 404 (Not Found)"
+  ],
+  "failedRequests": [
+    "404 http://localhost:3001/this-page-does-not-exist",
+    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/message",
+    "400 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/message",
+    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
+    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
+    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
+    "409 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
+    "409 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/message",
+    "404 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/state"
+  ]
+}
