@@ -1,6 +1,6 @@
 {
   "base": "http://localhost:3001",
-  "at": "2026-12-17T21:44:20.228Z",
+  "at": "2026-12-18T03:45:03.192Z",
   "checks": [
     {
       "name": "landing headline present",
@@ -55,7 +55,7 @@
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_718319…"
+      "detail": "match m_d9e993…"
     },
     {
       "name": "confidence slider accepts 90%",
@@ -100,7 +100,7 @@
     {
       "name": "conversation resumes after refresh",
       "ok": true,
-      "detail": "m_82687a…"
+      "detail": "m_a49764…"
     },
     {
       "name": "no guess is preselected",
@@ -130,7 +130,7 @@
     {
       "name": "mobile chat fits viewport without page overflow",
       "ok": true,
-      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":52.5,\"scrollW\":390,\"innerW\":390}"
+      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":56.171875,\"scrollW\":390,\"innerW\":390}"
     },
     {
       "name": "mobile send button is at least 44px",
@@ -150,7 +150,7 @@
     {
       "name": "reveal mobile has no horizontal overflow",
       "ok": true,
-      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\"]}"
+      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.reveal-burst.absolute.inset-0\",\"span.reveal-burst.reveal-burst-delay.absolute\",\"div.marquee-track.flex.w-max\"]}"
     },
     {
       "name": "leaderboard ranks real sessions after rounds were played",
@@ -380,7 +380,7 @@
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_83f1c6…"
+      "detail": "match m_2203d1…"
     },
     {
       "name": "confidence slider accepts 80%",
@@ -395,7 +395,7 @@
     {
       "name": "reduced motion: reveal is immediate and skips locked stage",
       "ok": true,
-      "detail": "79ms"
+      "detail": "76ms"
     },
     {
       "name": "reduced motion: decorative animation is suppressed",
@@ -426,6 +426,11 @@
       "name": "start response has no identity/persona leak",
       "ok": true,
       "detail": "durationMs,endsAt,matchId,opening,rating,startedAt,streak"
+    },
+    {
+      "name": "round lasts 60 seconds",
+      "ok": true,
+      "detail": "60000ms / 60000ms"
     },
     {
       "name": "message validation rejects empty text",
@@ -481,6 +486,61 @@
       "name": "another session cannot read or vote on a match",
       "ok": true,
       "detail": "status 404"
+    },
+    {
+      "name": "two humans are paired into the same live match quickly",
+      "ok": true,
+      "detail": "m_99d5c1… in 896ms"
+    },
+    {
+      "name": "both clients know they are in a live human match",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "human chat timer shows a 60-second round",
+      "ok": true,
+      "detail": "1:00"
+    },
+    {
+      "name": "human state endpoint hides partner identity before vote",
+      "ok": true,
+      "detail": "match m_99d5c1…"
+    },
+    {
+      "name": "human match starts with no scripted partner line",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "name": "message from human A arrives at human B on the partner side",
+      "ok": true,
+      "detail": "A:1 B:1"
+    },
+    {
+      "name": "reply from human B arrives at human A",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "partner typing indicator is shown to the other human",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "human chat resumes after refresh with its messages",
+      "ok": true,
+      "detail": "player 2→2, partner 2"
+    },
+    {
+      "name": "human reveal says partner: human and a real person for both players",
+      "ok": true,
+      "detail": "THE REVEAL | You trusted a person. Correctly."
+    },
+    {
+      "name": "human reveal does not expose an AI persona",
+      "ok": true,
+      "detail": ""
     }
   ],
   "consoleErrors": [
@@ -496,13 +556,13 @@
   ],
   "failedRequests": [
     "404 http://localhost:3001/this-page-does-not-exist",
-    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/message",
-    "400 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/message",
-    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
-    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
-    "422 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
-    "409 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/vote",
-    "409 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/message",
-    "404 http://localhost:3001/api/game/m_1ca8e0f1-77cf-4e0b-bece-4902221363a6/state"
+    "422 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/message",
+    "400 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/message",
+    "422 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/vote",
+    "422 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/vote",
+    "422 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/vote",
+    "409 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/vote",
+    "409 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/message",
+    "404 http://localhost:3001/api/game/m_12de0815-52b9-4410-96b6-be141fa27239/state"
   ]
 }

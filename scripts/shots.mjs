@@ -223,7 +223,7 @@ async function staticPages() {
     await goto(page, "/leaderboard");
     await page.locator("text=Who can read").waitFor();
     await page.waitForTimeout(600);
-    const emptyMsg = await page.getByText(/Nobody's ranked here yet|rounds ·/).count();
+    const emptyMsg = await page.getByText(/Nobody's ranked here yet|rounds? ·/).count();
     check("leaderboard renders (entries or honest empty state)", emptyMsg > 0);
     if ((await page.getByText("Nobody's ranked here yet.").count()) > 0) {
       await snap(page, "17b-leaderboard-empty-desktop");
@@ -611,6 +611,8 @@ async function apiChecks() {
     const start = await startRes.json();
     out.startKeys = Object.keys(start).sort();
     out.startLeak = JSON.stringify(start).match(/persona|difficulty|partnerKind|truth|"bot"/);
+    out.durationMs = start.durationMs;
+    out.roundMs = start.endsAt - start.startedAt;
     const id = start.matchId;
     out.matchId = id;
 
@@ -697,6 +699,7 @@ async function apiChecks() {
     return out;
   });
   check("start response has no identity/persona leak", !result.startLeak, result.startKeys.join(","));
+  check("round lasts 60 seconds", result.durationMs === 60_000 && result.roundMs === 60_000, `${result.durationMs}ms / ${result.roundMs}ms`);
   check("message validation rejects empty text", result.emptyMessageStatus === 422, String(result.emptyMessageStatus));
   check("message validation rejects malformed JSON", result.badJsonStatus === 400, String(result.badJsonStatus));
   check("message response only exposes text + latency", !result.msgLeak && result.msgKeys.every((k) => ["messages", "timeLeftMs", "duplicate"].includes(k)), result.msgKeys.join(","));
@@ -720,6 +723,131 @@ async function apiChecks() {
   await context.close();
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 7. Real human-vs-human chat through the public matchmaking queue
+// ─────────────────────────────────────────────────────────────────────────────
+async function humanMatch() {
+  console.log("\n# Human vs human match");
+  const a = await newPage({ width: 1280, height: 820 });
+  const b = await newPage({ width: 1280, height: 820 });
+  try {
+    await goto(a.page, "/play");
+    await goto(b.page, "/play");
+    await a.page.locator('[data-state="idle"]').waitFor();
+    await b.page.locator('[data-state="idle"]').waitFor();
+
+    // Both humans press "start" at (nearly) the same moment and get paired immediately.
+    const t0 = Date.now();
+    await Promise.all([
+      a.page.getByRole("button", { name: /start a round/i }).click(),
+      b.page.getByRole("button", { name: /start a round/i }).click(),
+    ]);
+    await Promise.all([
+      a.page.locator('[data-state="conversation"]').waitFor({ timeout: 8000 }),
+      b.page.locator('[data-state="conversation"]').waitFor({ timeout: 8000 }),
+    ]);
+    const pairedMs = Date.now() - t0;
+    const idA = await a.page.evaluate(() => sessionStorage.getItem("hoa:match"));
+    const idB = await b.page.evaluate(() => sessionStorage.getItem("hoa:match"));
+    check(
+      "two humans are paired into the same live match quickly",
+      Boolean(idA) && idA === idB && pairedMs < 4000,
+      `${String(idA).slice(0, 8)}… in ${pairedMs}ms`,
+    );
+    const liveA = await a.page.evaluate(() => sessionStorage.getItem("hoa:live"));
+    const liveB = await b.page.evaluate(() => sessionStorage.getItem("hoa:live"));
+    check("both clients know they are in a live human match", liveA === idA && liveB === idB);
+
+    // The timer starts at 60 seconds for human matches too.
+    const timerText = await a.page.locator('[role="timer"]').innerText();
+    check("human chat timer shows a 60-second round", /^(?:1:00|0:5\d)$/.test(timerText.trim()), timerText.trim());
+
+    // Public state endpoint must not reveal who the partner is before voting.
+    const stateRaw = await a.page.evaluate(async (id) => {
+      const res = await fetch(`/api/game/${id}/state`);
+      return { status: res.status, text: await res.text() };
+    }, idA);
+    check(
+      "human state endpoint hides partner identity before vote",
+      stateRaw.status === 200 && !/partnerKind|"truth"|"persona"|"reveal":[^n]|senderId|participants/.test(stateRaw.text),
+      `match ${String(idA).slice(0, 8)}…`,
+    );
+    // The opening message list is empty for human matches — no scripted bot greeting.
+    const openingCount = await a.page.locator('[data-side="partner"]').count();
+    check("human match starts with no scripted partner line", openingCount === 0, String(openingCount));
+
+    // A → B
+    await a.page.locator("#composer").fill("hi where u from");
+    await a.page.locator("#composer").press("Enter");
+    await a.page.locator('[data-side="player"]').last().waitFor({ timeout: 4000 });
+    await b.page.locator('[data-side="partner"]', { hasText: "hi where u from" }).waitFor({ timeout: 5000 });
+    const aSide = await a.page.locator('[data-side="player"]', { hasText: "hi where u from" }).count();
+    const bSide = await b.page.locator('[data-side="partner"]', { hasText: "hi where u from" }).count();
+    check("message from human A arrives at human B on the partner side", aSide > 0 && bSide > 0, `A:${aSide} B:${bSide}`);
+
+    // B → A
+    await b.page.locator("#composer").fill("florida lol, u?");
+    await b.page.locator("#composer").press("Enter");
+    await b.page.locator('[data-side="player"]', { hasText: "florida lol" }).waitFor({ timeout: 4000 });
+    await a.page.locator('[data-side="partner"]', { hasText: "florida lol, u?" }).waitFor({ timeout: 5000 });
+    check("reply from human B arrives at human A", true);
+
+    // Typing indicator: A starts composing, B sees the typing state.
+    await a.page.locator("#composer").fill("uk. what do u do for fun?");
+    const sawTyping = await b.page
+      .locator('[aria-label="Stranger is typing"]')
+      .waitFor({ timeout: 3500 })
+      .then(() => true)
+      .catch(() => false);
+    check("partner typing indicator is shown to the other human", sawTyping);
+    await a.page.locator("#composer").press("Enter");
+    await b.page.locator('[data-side="partner"]', { hasText: "what do u do for fun?" }).waitFor({ timeout: 5000 });
+    await b.page.locator("#composer").fill("mostly gaming tbh hbu");
+    await b.page.locator("#composer").press("Enter");
+    await a.page.locator('[data-side="partner"]', { hasText: "mostly gaming tbh hbu" }).waitFor({ timeout: 5000 });
+    await a.page.waitForTimeout(350);
+    await snap(a.page, "32-human-chat-a", { fullPage: false });
+    await snap(b.page, "33-human-chat-b", { fullPage: false });
+
+    // B refreshes mid-chat and resumes the same live match with the full log.
+    const beforeReload = await b.page.locator('[data-side="player"]').count();
+    await b.page.reload({ waitUntil: "networkidle" });
+    await b.page.locator('[data-state="conversation"]').waitFor({ timeout: 8000 });
+    const resumedId = await b.page.evaluate(() => sessionStorage.getItem("hoa:match"));
+    const afterReload = await b.page.locator('[data-side="player"]').count();
+    const partnerAfter = await b.page.locator('[data-side="partner"]').count();
+    check(
+      "human chat resumes after refresh with its messages",
+      resumedId === idB && afterReload === beforeReload && partnerAfter >= 2,
+      `player ${beforeReload}→${afterReload}, partner ${partnerAfter}`,
+    );
+
+    // Both end the chat and guess "human" — both should be right.
+    for (const side of [a, b]) {
+      await side.page.getByRole("button", { name: /end chat and make your guess/i }).click();
+      await side.page.locator('[data-state="guessing"]').waitFor({ timeout: 5000 });
+      const radios = side.page.locator('[data-state="guessing"] button[role="radio"]');
+      await radios.nth(0).click(); // human
+      await setRange(side.page, "#confidence", 78);
+      await side.page.getByRole("button", { name: /lock in my guess/i }).click();
+      await side.page.getByText("You trusted a person. Correctly.").waitFor({ timeout: 15000 });
+    }
+    const revealA = await a.page.locator('[data-state="revealed"]').innerText();
+    const revealB = await b.page.locator('[data-state="revealed"]').innerText();
+    check(
+      "human reveal says partner: human and a real person for both players",
+      /partner: human/i.test(revealA) && /A real person\./.test(revealA) && /partner: human/i.test(revealB) && /A real person\./.test(revealB),
+      revealA.split("\n").slice(0, 2).join(" | "),
+    );
+    check("human reveal does not expose an AI persona", !/An AI persona|difficulty:/.test(revealA + revealB));
+    await a.page.waitForTimeout(1200);
+    await snap(a.page, "34-human-reveal-a");
+  } finally {
+    await a.context.close();
+    await b.context.close();
+  }
+}
+
 const run = [
   ["static", staticPages],
   ["desktop", desktopJourney],
@@ -728,6 +856,7 @@ const run = [
   ["responsive", responsiveMatrix],
   ["dark", darkAndMotion],
   ["api", apiChecks],
+  ["human", humanMatch],
 ];
 
 const started = Date.now();
