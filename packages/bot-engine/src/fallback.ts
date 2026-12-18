@@ -57,12 +57,12 @@ const RE_AGE = /\b(how old|your age|how old r u)\b/;
 const RE_HOBBY = /\b(hobb(y|ies)|for fun|free time|weekend|into lately|ur into|you into)\b/;
 const RE_JOB =
   /\b(where.*\b(work|job)\b|what (?:do|does) (?:u|you) do|what u do|whats your job|what'?s your job|what'?s ur job|whats ur job|ur job|your job|u work|you work|profession|occupation)\b/;
-const RE_OPINION = /\b(do you like|you like|what do you think|your take|opinion on|thoughts on)\b/;
+const RE_OPINION = /\b(do you like|do u like|you like|u like|what do you think|what do u think|your take|opinion on|thoughts on)\b/;
 const RE_PETS = /\b(pet|pets|dog|cat|kitten|puppy|animal)\b/;
 const RE_FOOD = /\b(food|eat|eating|dinner|lunch|breakfast|hungry|favorite meal|fav food|pizza|snack)\b/;
 const RE_MUSIC = /\b(music|song|songs|artist|band|spotify|playlist|listen to)\b/;
 const RE_WHATSUP = /^(?:what'?s up|whats up|what up|sup|wassup|wsp|whaddup|wud up|wyd|wuu2|what u doing|what are you doing|what r u doing|what you up to|what u up to|whats good|what'?s good)\b/;
-const RE_LAUGH = /^(?:lol|lmao|lmfao|haha|hahaha|hehe|😂|🤣|dead|im dead|deadass)+[\s!.]*$/;
+const RE_LAUGH = /^(?:lol|lmao|lmfao|haha|hahaha|hehe|😭|dead|im dead|deadass)+[\s!.]*$/;
 const RE_ACK = /^(?:ok|k|kk|okay|cool|nice|alright|aight|word|bet|oh|oh ok|oh okay|ohh|ah|ah ok|i see|ic|fair enough)[\s!.]*$/;
 const RE_BYE = /\b(bye|goodbye|gtg|got to go|gotta go|gotta head|talk later|ttyl|cya|see ya|see you|im out|i'?m out|heading out)\b/;
 const RE_THANKS = /\b(thanks|thank you|thx|ty|tysm|appreciate it)\b/;
@@ -520,7 +520,7 @@ export function scriptedReply(input: ScriptedReplyInput): string {
     return pickFresh(counterOnlyLines(topic, persona), input, rng);
   }
   if (RE_LAUGH.test(text.trim())) {
-    return pickFresh(["lol", "haha", "lmaoo", "😂", "lol fr", "dead"], input, rng);
+    return pickFresh(["lol", "haha", "lmaoo", "😭", "lol fr", "dead"], input, rng);
   }
   if (RE_ACK.test(text.trim())) {
     return pickFresh(["cool", "nice", "alright lol", "ok", "word"], input, rng);

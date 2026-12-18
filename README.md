@@ -10,7 +10,7 @@
     <img alt="React 19" src="https://img.shields.io/badge/React-19-242420?style=flat-square&logo=react&logoColor=61DAFB" />
     <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-242420?style=flat-square&logo=tailwindcss&logoColor=38BDF8" />
     <img alt="TypeScript 5.9" src="https://img.shields.io/badge/TypeScript-5.9-242420?style=flat-square&logo=typescript&logoColor=3178C6" />
-    <img alt="Tests: 99 passing" src="https://img.shields.io/badge/tests-99_passing-D9EF9C?style=flat-square&labelColor=242420" />
+    <img alt="Tests: 101 passing" src="https://img.shields.io/badge/tests-101_passing-D9EF9C?style=flat-square&labelColor=242420" />
     <img alt="Status: pre-launch" src="https://img.shields.io/badge/status-pre--launch-B9B4F5?style=flat-square&labelColor=242420" />
   </p>
 </div>
@@ -91,7 +91,7 @@ ready-to-post PNG card.
 - **Bot personas** with seeded life facts (including region/city), memory, and three difficulty
   tiers that adapt to your recent accuracy.
 - **Humanizer**: caps length, strips markdown, applies personas' casing/punctuation habits, slang,
-  typos, occasional `*corrections`, emoji, and double-texts.
+  typos, occasional `*corrections`, the crying emoji 😭 only, and double-texts.
 - **Typing latency**: reading time, thinking time, WPM, pauses, deleted/retyped messages, and rare
   distractions — with real model latency subtracted so waits stay natural.
 - **In-character resilience**: prompt injection, identity probes, coding/math requests, and spam
@@ -306,11 +306,11 @@ screenshots; `HARNESS_DEBUG=1` prints browser console/network errors as they hap
 
 ## Tests & verification
 
-### Unit tests — 99 passing
+### Unit tests — 101 passing
 
 ```
 packages/shared      8 tests    scoring, streak multiplier, Elo zero-sum, difficulty, round constants
-packages/bot-engine 50 tests    persona determinism, humanizer, latency, adversarial, engine,
+packages/bot-engine 52 tests    persona determinism, humanizer, latency, adversarial, engine,
                                 persona-aware fallback & pacing, OpenAI-compatible provider,
                                 prompt few-shot examples, reply shaping
 apps/web            41 tests    safety filter, geo headers, share text, store/analytics,
@@ -323,8 +323,8 @@ modules (`next/headers`) so they run without a Next.js runtime.
 ### Browser verification — 108/108 checks
 
 [`scripts/shots.mjs`](scripts/shots.mjs) drives the real production build over HTTP in headless
-Google Chrome — nothing is mocked. The last run (2026-12-17, against `next start` on port 3001)
-passed **108/108 checks in 169s** and wrote [`docs/verification-report.json`](docs/verification-report.json).
+Google Chrome — nothing is mocked. The last run (2026-12-18, against `next start` on port 3001)
+passed **108/108 checks in 162s** and wrote [`docs/verification-report.json`](docs/verification-report.json).
 
 What it covers:
 
@@ -434,7 +434,8 @@ flowchart LR
 - **Conversation memory** (`src/memory.ts`): facts, last 10 lines in the prompt transcript, and
   the last 20 turns replayed as real chat messages so follow-ups stay contextual.
 - **Humanizer** (`src/humanizer.ts`): strips markdown/lists/code, caps words, applies style and
-  slang, injects typos/corrections, emoji at the persona's rate, and splits double-texts. Any AI
+  slang, injects typos/corrections, only ever the crying emoji 😭 at the persona's rate (every other
+  emoji the model emits is stripped), and splits double-texts. Any AI
   self-reference is replaced with an in-character fallback.
 - **Latency** (`src/latency.ts`): reading + thinking + chars/WPM with jitter, typing start/stop
   segments, pauses, retyping, and rare distractions. Model call time is subtracted from the

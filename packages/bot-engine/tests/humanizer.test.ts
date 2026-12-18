@@ -65,4 +65,29 @@ describe("humanizer", () => {
     const b = humanize("hey what's up, what do you do for fun?", p, new Rng(9));
     expect(a).toEqual(b);
   });
+
+  it("only ever uses the crying emoji — model emojis other than 😭 are stripped", () => {
+    const p = persona();
+    p.style.emojiRate = 1;
+    p.style.typoRate = 0;
+    p.style.slang = [];
+    p.style.lowercase = true;
+    p.style.punctuation = "minimal";
+    p.style.avgWords = 8;
+
+    // Emojis produced by the model are removed unless they are 😭.
+    const fromModel = humanize("that is actually so funny 😂✨💀", p, new Rng(1), { maxWords: 20 });
+    const modelText = fromModel.messages.join(" ");
+    expect(modelText).not.toMatch(/😂|✨|💀/);
+    expect(modelText).toContain("so funny");
+    // The humanizer still adds its own single 😭 at emojiRate 1.
+    expect(modelText).toContain("😭");
+
+    for (let seed = 1; seed <= 30; seed++) {
+      const out = humanize("no way that happened 😅🙃👀😬🤣😭", p, new Rng(seed), { maxWords: 20 });
+      const emojis = out.messages.join(" ").match(/\p{Extended_Pictographic}/gu) ?? [];
+      expect(emojis.every((e) => e === "😭")).toBe(true);
+      expect(emojis.filter((e) => e === "😭").length).toBeLessThanOrEqual(1);
+    }
+  });
 });

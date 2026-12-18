@@ -21,7 +21,7 @@
 - [x] Seeded persona generation, including dull/low-effort and guarded people
 - [x] Real LLM replies via DeepSeek, OpenAI, OpenRouter, Groq, any OpenAI-compatible endpoint,
       or Ollama — with a persona-aware fallback when no key is set or the model fails
-- [x] Humanizer: typos, style, slang, emoji, splits, length caps, AI-leak guard
+- [x] Humanizer: typos, style, slang, 😭-only emoji, splits, length caps, AI-leak guard
 - [x] Latency/typing plan with pauses, retyping, and distraction; model latency compensated
 - [x] Conversation memory (10-line prompt transcript + 20 chat turns) and in-character
       adversarial handling
@@ -32,7 +32,7 @@
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 99 unit tests (shared 8, bot-engine 50, web 41)
+- [x] 101 unit tests (shared 8, bot-engine 52, web 41)
 - [x] Playwright verification suite: 108 checks against a production build
 
 ## (b) Human matchmaking — live in the web app

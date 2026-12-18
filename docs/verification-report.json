@@ -1,6 +1,6 @@
 {
   "base": "http://localhost:3001",
-  "at": "2026-12-18T13:46:37.768Z",
+  "at": "2026-12-18T23:36:58.366Z",
   "checks": [
     {
       "name": "landing headline present",
@@ -55,7 +55,7 @@
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_d99377…"
+      "detail": "match m_383735…"
     },
     {
       "name": "confidence slider accepts 90%",
@@ -100,7 +100,7 @@
     {
       "name": "conversation resumes after refresh",
       "ok": true,
-      "detail": "m_3292fc…"
+      "detail": "m_3c049d…"
     },
     {
       "name": "no guess is preselected",
@@ -130,7 +130,7 @@
     {
       "name": "mobile chat fits viewport without page overflow",
       "ok": true,
-      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":57.390625,\"scrollW\":390,\"innerW\":390}"
+      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":57.1875,\"scrollW\":390,\"innerW\":390}"
     },
     {
       "name": "mobile send button is at least 44px",
@@ -380,7 +380,7 @@
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_dd1cc1…"
+      "detail": "match m_eba611…"
     },
     {
       "name": "confidence slider accepts 80%",
@@ -395,7 +395,7 @@
     {
       "name": "reduced motion: reveal is immediate and skips locked stage",
       "ok": true,
-      "detail": "45ms"
+      "detail": "25ms"
     },
     {
       "name": "reduced motion: decorative animation is suppressed",
@@ -490,7 +490,7 @@
     {
       "name": "two humans are paired into the same live match quickly",
       "ok": true,
-      "detail": "m_9307ef… in 954ms"
+      "detail": "m_887821… in 872ms"
     },
     {
       "name": "both clients know they are in a live human match",
@@ -505,7 +505,7 @@
     {
       "name": "human state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_9307ef…"
+      "detail": "match m_887821…"
     },
     {
       "name": "human match starts with no scripted partner line",
@@ -556,13 +556,13 @@
   ],
   "failedRequests": [
     "404 http://localhost:3001/this-page-does-not-exist",
-    "422 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/message",
-    "400 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/message",
-    "422 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/vote",
-    "422 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/vote",
-    "422 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/vote",
-    "409 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/vote",
-    "409 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/message",
-    "404 http://localhost:3001/api/game/m_4e6d7a61-9fba-478f-8856-4c8cce4b0042/state"
+    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/message",
+    "400 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/message",
+    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
+    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
+    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
+    "409 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
+    "409 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/message",
+    "404 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/state"
   ]
 }
