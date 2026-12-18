@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, RotateCcw } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import type { GameApi } from "@/lib/game/types";
 import { shareResult } from "@/lib/share-client";
 import { Button } from "@/components/ui/Button";
@@ -8,17 +9,25 @@ import { IdentityReveal } from "./IdentityReveal";
 import { ResultSummary } from "./ResultSummary";
 import { ShareCard } from "./ShareCard";
 
+const EASE = [0.22, 1, 0.36, 1] as const;
+
 export function RevealScreen({ game }: { game: GameApi }) {
+  const reduce = useReducedMotion();
   const reveal = game.reveal;
   if (!reveal) return null;
 
   const conversation = game.messages.filter((m) => m.side !== "system");
+  const rise = (delay: number) => ({
+    initial: reduce ? false : { opacity: 0, y: 18 },
+    animate: { opacity: 1, y: 0 },
+    transition: reduce ? { duration: 0 } : { duration: 0.45, delay, ease: EASE },
+  });
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 py-4" data-state="revealed">
       <IdentityReveal reveal={reveal} />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <motion.div {...rise(0.16)} className="grid gap-4 sm:grid-cols-2">
         <ResultSummary reveal={reveal} />
         <div className="rounded-[1.5rem] border border-line bg-surface p-5">
           <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted">Your partner</div>
@@ -45,9 +54,9 @@ export function RevealScreen({ game }: { game: GameApi }) {
             </>
           )}
         </div>
-      </div>
+      </motion.div>
 
-      <section className="rounded-[1.5rem] border border-line bg-surface p-5">
+      <motion.section {...rise(0.24)} className="rounded-[1.5rem] border border-line bg-surface p-5">
         <div className="flex items-baseline justify-between gap-2">
           <div className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted">Possible tells</div>
           <span className="text-[9px] text-faint">descriptive, not proof</span>
@@ -73,11 +82,13 @@ export function RevealScreen({ game }: { game: GameApi }) {
             </li>
           ))}
         </ul>
-      </section>
+      </motion.section>
 
-      <ShareCard reveal={reveal} />
+      <motion.div {...rise(0.32)}>
+        <ShareCard reveal={reveal} />
+      </motion.div>
 
-      <div className="flex flex-wrap gap-3">
+      <motion.div {...rise(0.4)} className="flex flex-wrap gap-3">
         <Button size="lg" onClick={() => void game.playAgain()}>
           <RotateCcw size={16} />
           Play again
@@ -92,7 +103,7 @@ export function RevealScreen({ game }: { game: GameApi }) {
           Challenge a friend
           <ArrowRight size={16} />
         </Button>
-      </div>
+      </motion.div>
 
       <details className="rounded-[1.5rem] border border-line bg-surface p-4">
         <summary className="cursor-pointer select-none text-sm font-medium text-muted">

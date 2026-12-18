@@ -8,18 +8,28 @@ export function MessageBubble({ message, onRetry }: { message: UiMessage; onRetr
 
   if (message.side === "system") {
     return (
-      <div className="py-1 text-center text-[10px] uppercase tracking-[0.16em] text-faint" role="status">
+      <motion.div
+        initial={reduce ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: reduce ? 0 : 0.35 }}
+        className="py-1 text-center text-[10px] uppercase tracking-[0.16em] text-faint"
+        role="status"
+      >
         {message.text}
-      </div>
+      </motion.div>
     );
   }
 
   const mine = message.side === "player";
   return (
     <motion.div
-      initial={reduce ? false : { opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+      initial={reduce ? false : { opacity: 0, x: mine ? 24 : -24, y: 8, scale: 0.95 }}
+      animate={{ opacity: 1, x: 0, y: 0, scale: 1 }}
+      transition={
+        reduce
+          ? { duration: 0 }
+          : { type: "spring", stiffness: 430, damping: 30, mass: 0.7 }
+      }
       className={`flex ${mine ? "justify-end" : "justify-start"}`}
       data-side={message.side}
       data-status={message.status ?? "sent"}

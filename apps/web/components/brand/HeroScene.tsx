@@ -14,30 +14,34 @@ export function HeroScene() {
         <AiCharacter mood="idle" className="h-auto w-full" />
       </div>
 
-      <SpeechBubble
-        tone="ai"
-        tail="left"
-        className="absolute left-[2%] top-[10%] max-w-[185px] -rotate-2 transition-transform duration-500 group-hover:-translate-y-1"
-      >
-        lol idk. you?
-      </SpeechBubble>
+      <div className="float-soft absolute left-[2%] top-[10%] max-w-[185px]">
+        <SpeechBubble
+          tone="ai"
+          tail="left"
+          className="-rotate-2 transition-transform duration-500 group-hover:-translate-y-1"
+        >
+          lol idk. you?
+        </SpeechBubble>
+      </div>
 
-      <SpeechBubble
-        tone="human"
-        tail="bottom"
-        className="absolute right-[1%] top-[42%] max-w-[195px] rotate-2 transition-transform duration-500 group-hover:translate-y-1"
-      >
-        what do you do?
-      </SpeechBubble>
+      <div className="float-soft-slow absolute right-[1%] top-[42%] max-w-[195px]">
+        <SpeechBubble
+          tone="human"
+          tail="bottom"
+          className="rotate-2 transition-transform duration-500 group-hover:translate-y-1"
+        >
+          what do you do?
+        </SpeechBubble>
+      </div>
 
-      <div className="absolute left-[46%] top-[62%] grid h-11 w-11 place-items-center rounded-full border border-line bg-surface font-display text-lg font-bold text-ink shadow-sm">
+      <div className="wiggle-soft absolute left-[46%] top-[62%] grid h-11 w-11 place-items-center rounded-full border border-line bg-surface font-display text-lg font-bold text-ink shadow-sm">
         ?
       </div>
 
       <div className="absolute bottom-[3%] left-[48%] flex items-center gap-1.5 rounded-full bg-surface px-3 py-2 shadow-sm">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted" />
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted [animation-delay:150ms]" />
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted [animation-delay:300ms]" />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" style={{ animationDelay: "0.14s" }} />
+        <span className="typing-dot h-1.5 w-1.5 rounded-full bg-muted" style={{ animationDelay: "0.28s" }} />
       </div>
     </div>
   );
