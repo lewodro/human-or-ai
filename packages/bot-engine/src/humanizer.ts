@@ -20,7 +20,19 @@ const FALLBACKS = {
   high: ["honestly no idea, but that's interesting", "wait really? tell me more", "hmm i never thought about that"],
 };
 
-const EMOJIS = ["😭", "😅", "😂", "🙃", "💀", "✨", "👀", "😬"];
+/** The AI partner only ever uses the crying emoji — other emojis read as "AI trying to be quirky". */
+const EMOJIS = ["😭"];
+
+const EMOJI_RE = /\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*/gu;
+
+/** Remove any emoji except 😭 (used on model output and before the humanizer adds its own). */
+export function stripOtherEmojis(text: string): string {
+  return text
+    .replace(EMOJI_RE, (match) => (match === "😭" ? match : ""))
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\s+([,.!?])/g, "$1")
+    .trim();
+}
 
 const COMMON_TYPOS: Record<string, string> = {
   the: "teh",
@@ -173,7 +185,7 @@ export function humanize(
   opts: { maxWords?: number } = {},
 ): HumanizedReply {
   const maxWords = opts.maxWords ?? Math.max(6, Math.min(30, Math.round(persona.style.avgWords * 1.3)));
-  let text = capWords(sanitize(raw), maxWords);
+  let text = capWords(stripOtherEmojis(sanitize(raw)), maxWords);
 
   if (!text || AI_LEAK.test(text)) {
     text = rng.pick(FALLBACKS[persona.style.effort]);
@@ -188,7 +200,7 @@ export function humanize(
   if (typos > 0) text = maybeCorrection(text, rng);
 
   let emoji = 0;
-  if (rng.chance(persona.style.emojiRate)) {
+  if (rng.chance(persona.style.emojiRate) && !text.includes("😭")) {
     text = `${text} ${rng.pick(EMOJIS)}`.trim();
     emoji = 1;
   }

@@ -117,7 +117,7 @@ The same helpers are applied to real-LLM output, the humanizer cap and the scrip
 4. **Style** – lowercase if the persona texts lowercase; minimal punctuation removes periods/commas; expressive punctuation occasionally adds `...`/`!`; slang is prefixed/suffixed at a ~22% rate.
 5. **Typos** – per-word probability from the persona; common texting typos first (`teh`, `yuo`, `prob`, `definately`), otherwise character swap/drop/duplicate.
 6. **Corrections** – ~12% of typo'd messages get a `*they're`-style correction appended.
-7. **Emoji** – at the persona's emoji rate.
+7. **Emoji** – only ever the crying emoji 😭, at the persona's emoji rate, and at most one per message. Every other emoji the model produces is stripped before the cap.
 8. **Split** – ~22% of messages over 8 words become two messages at a punctuation/space boundary.
 
 Every stage is deterministic for a given RNG seed, which is what the tests assert.
@@ -214,13 +214,13 @@ The returned turn reports `provider: "canned"` (scripted path), `"fallback"` (re
 
 ## 9. Tests
 
-`packages/bot-engine/tests` (50 tests):
+`packages/bot-engine/tests` (52 tests):
 
 - `persona.test.ts` (5): determinism, variety, low-effort presence, fact count, easy-vs-hard style
-- `humanizer.test.ts` (8): markdown stripping, AI-leak fallback, length cap, sentence-aware truncation, typo application, splitting, lowercase, determinism
+- `humanizer.test.ts` (9): markdown stripping, AI-leak fallback, length cap, sentence-aware truncation, typo application, splitting, lowercase, determinism, crying-emoji-only output
 - `latency-adversarial.test.ts` (8): latency segment invariants, no pauses on easy, pauses on hard; adversarial detection per category, non-English detection, guidance never asks for a confession
 - `engine.test.ts` (4): difficulty tiers, engine integration with a deliberately leaky fake provider, memory consistency and adversarial logging, tell derivation for consistent timing / zero typos
-- `fallback.test.ts` (12): region/city answers, no verbatim repeats, persona variety, job/name/pets/food details, in-character jailbreak/identity deflection, end-to-end canned engine, failing-provider fallback, tiny greeting replies, "florida wbu" counter variety, rare/never-consecutive questions, short replies to long messages, history-aware "wbu"
+- `fallback.test.ts` (13): region/city answers, no verbatim repeats, persona variety, job/name/pets/food details, in-character jailbreak/identity deflection, end-to-end canned engine, failing-provider fallback, tiny greeting replies, "florida wbu" counter variety, rare/never-consecutive questions, short replies to long messages, "do u like" opinions, history-aware "wbu"
 - `providers.test.ts` (13): OpenAI-compatible request/response shape and errors, `providerFromEnv` auto-detection & explicit choices, prompt content (region, 60-second, location guidance, few-shot examples), latency compensation bounds, reply word budgets, trailing-question trimming, engine dropping a back-to-back counter-question, engine capping a long model answer after "hii"
 
-`packages/shared/tests` adds 8 tests (scoring/Elo/difficulty + `ROUND_MS = 60_000`, `HUMAN_WAIT_MS = 4_000`), and `apps/web/tests` adds 41 tests (safety, geo, share, store/queue/human matches) — 99 unit tests total.
+`packages/shared/tests` adds 8 tests (scoring/Elo/difficulty + `ROUND_MS = 60_000`, `HUMAN_WAIT_MS = 4_000`), and `apps/web/tests` adds 41 tests (safety, geo, share, store/queue/human matches) — 101 unit tests total.

@@ -194,6 +194,13 @@ describe("human-like brevity and pacing", () => {
     expect(reply.split(/\s+/).length).toBeLessThanOrEqual(9);
   });
 
+  it("answers 'do u like …' with an opinion instead of a food order", () => {
+    const persona = usPersona();
+    const reply = scriptedReply({ persona, playerText: "do u like pineapple pizza" }).toLowerCase();
+    expect(reply.length).toBeGreaterThan(0);
+    expect(reply).not.toMatch(/anything rn|tacos|starving|never misses/);
+  });
+
   it("resolves a bare 'wbu' from the conversation history", () => {
     const persona = usPersona();
     // The partner never asked anything, so "wbu" refers back to the player's own question.
