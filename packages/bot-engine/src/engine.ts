@@ -7,6 +7,13 @@ import { ConversationMemory } from "./memory";
 import { openingLine, buildSystemPrompt } from "./prompt";
 import { CannedProvider } from "./providers/canned";
 import type { LlmProvider } from "./providers/types";
+import {
+  askedQuestion,
+  incomingBudget,
+  replyWordBudget,
+  tameTrailingQuestion,
+  type ChatLine,
+} from "./replyStyle";
 import { Rng } from "./rng";
 
 export interface BotTurn {
@@ -109,17 +116,23 @@ export class BotEngine {
 
     const allLines = input.memory.all();
     const alreadySaid = input.memory.partnerLines();
+    const historyLines = allLines.slice(0, -1);
+    const history: ChatLine[] = historyLines.map((line) => ({ role: line.role, text: line.text }));
+    const lastPartner = [...historyLines].reverse().find((line) => line.role === "partner")?.text;
+    const lastPartnerAsked = askedQuestion(lastPartner);
     const turnNumber = allLines.length;
+    const guide = incomingBudget(input.playerText);
+    const maxWords = replyWordBudget(input.persona, guide);
 
     const system = buildSystemPrompt({
       persona: input.persona,
       memorySummary: input.memory.summary(),
       adversarialGuidance: adversarialGuidance(hits),
+      guide,
     });
 
     // Give the model the recent conversation as real chat turns as well as the summary.
-    const history = allLines
-      .slice(0, -1)
+    const chatHistory = historyLines
       .slice(-20)
       .map((line) => ({
         role: line.role === "player" ? ("user" as const) : ("assistant" as const),
@@ -129,30 +142,31 @@ export class BotEngine {
     let raw = "";
     let providerName = this.provider.name;
     const startedAt = Date.now();
-
-    if (this.provider.name === "canned") {
-      raw = scriptedReply({
+    const fallbackLine = () =>
+      scriptedReply({
         persona: input.persona,
         playerText: input.playerText,
         alreadySaid,
         turn: turnNumber,
+        history,
       });
+
+    if (this.provider.name === "canned") {
+      raw = fallbackLine();
     } else {
       try {
         raw = await this.provider.complete({
           system,
-          messages: [...history, { role: "user", content: input.playerText }],
+          messages: [...chatHistory, { role: "user", content: input.playerText }],
           maxTokens: this.maxTokens,
           temperature: this.temperature,
           timeoutMs: this.timeoutMs,
         });
+        // A real human doesn't answer every message with another question. If the partner
+        // already asked something on their previous line, trim the model's trailing counter.
+        if (lastPartnerAsked) raw = tameTrailingQuestion(raw);
       } catch {
-        raw = scriptedReply({
-          persona: input.persona,
-          playerText: input.playerText,
-          alreadySaid,
-          turn: turnNumber,
-        });
+        raw = fallbackLine();
         providerName = "fallback";
       }
     }
@@ -161,16 +175,11 @@ export class BotEngine {
     // Guard against a model that parrots one of its own earlier lines verbatim.
     const candidate = normalizeLine(sanitize(raw));
     if (!candidate || alreadySaid.some((line) => normalizeLine(line) === candidate)) {
-      raw = scriptedReply({
-        persona: input.persona,
-        playerText: input.playerText,
-        alreadySaid,
-        turn: turnNumber,
-      });
+      raw = fallbackLine();
       providerName = providerName === this.provider.name ? "scripted" : providerName;
     }
 
-    const reply: HumanizedReply = humanize(raw, input.persona, input.rng);
+    const reply: HumanizedReply = humanize(raw, input.persona, input.rng, { maxWords });
 
     const messages: TurnMessage[] = reply.messages.map((message, index) => {
       let latency: LatencyPlan = planLatency({

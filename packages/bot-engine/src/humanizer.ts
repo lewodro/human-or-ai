@@ -67,6 +67,7 @@ export function sanitize(raw: string): string {
   t = t.replace(/^(as an? (ai|language model|assistant)[^.!?]*[.!?]?\s*)/i, "");
   t = t.replace(/^i'?m an? (ai|language model|assistant)[^.!?]*[.!?]?\s*/i, "");
   t = t.replace(/^(sure|certainly|of course)[,!.]?\s+/i, "");
+  t = t.replace(/^(?:(?:that'?s|what)\s+)?(?:a\s+)?(?:great|good|interesting|excellent)\s+question[^.!?]*[.!?]?\s*/i, "");
   return t.trim();
 }
 
