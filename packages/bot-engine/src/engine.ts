@@ -1,6 +1,7 @@
 import type { Difficulty, LatencyPlan, Persona, Tell, TurnMessage } from "@hoa/shared";
 import { adversarialGuidance, detectAdversarial, type AdversarialHit } from "./adversarial";
-import { humanize, type HumanizedReply } from "./humanizer";
+import { scriptedReply } from "./fallback";
+import { humanize, sanitize, type HumanizedReply } from "./humanizer";
 import { planLatency, planOpeningLatency } from "./latency";
 import { ConversationMemory } from "./memory";
 import { openingLine, buildSystemPrompt } from "./prompt";
@@ -26,6 +27,36 @@ export interface BotEngineOptions {
   temperature?: number;
   timeoutMs?: number;
   onAdversarial?: (hits: AdversarialHit[], playerText: string) => void;
+}
+
+/**
+ * The model takes real time to answer; subtract that from the simulated typing plan so
+ * the client's typing indicator still lands at a believable total pace instead of
+ * stacking "model latency + full typing time".
+ */
+export function compensateLatency(plan: LatencyPlan, elapsedMs: number): LatencyPlan {
+  const elapsed = Math.max(0, Math.round(elapsedMs));
+  if (elapsed <= 0) return plan;
+  let left = elapsed;
+  const beforeMs = Math.max(0, plan.beforeMs - left);
+  left = Math.max(0, left - plan.beforeMs);
+  const segments = plan.segments.map((segment) => {
+    const keepRatio = 0.15;
+    const reducible = segment.durationMs * (1 - keepRatio);
+    const cut = Math.min(left, reducible);
+    left -= cut;
+    return { ...segment, durationMs: Math.max(1, Math.round(segment.durationMs - cut)) };
+  });
+  const totalMs = beforeMs + segments.reduce((sum, s) => sum + s.durationMs, 0);
+  return { beforeMs, segments, totalMs };
+}
+
+function normalizeLine(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9' ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export class BotEngine {
@@ -76,41 +107,73 @@ export class BotEngine {
 
     input.memory.add("player", input.playerText);
 
+    const allLines = input.memory.all();
+    const alreadySaid = input.memory.partnerLines();
+    const turnNumber = allLines.length;
+
     const system = buildSystemPrompt({
       persona: input.persona,
       memorySummary: input.memory.summary(),
       adversarialGuidance: adversarialGuidance(hits),
     });
 
-    const history = input.memory
-      .all()
+    // Give the model the recent conversation as real chat turns as well as the summary.
+    const history = allLines
       .slice(0, -1)
-      .slice(-10)
+      .slice(-20)
       .map((line) => ({
         role: line.role === "player" ? ("user" as const) : ("assistant" as const),
         content: line.text,
       }));
 
-    let raw: string;
-    try {
-      raw = await this.provider.complete({
-        system,
-        messages: [...history, { role: "user", content: input.playerText }],
-        maxTokens: this.maxTokens,
-        temperature: this.temperature,
-        timeoutMs: this.timeoutMs,
+    let raw = "";
+    let providerName = this.provider.name;
+    const startedAt = Date.now();
+
+    if (this.provider.name === "canned") {
+      raw = scriptedReply({
+        persona: input.persona,
+        playerText: input.playerText,
+        alreadySaid,
+        turn: turnNumber,
       });
-    } catch {
-      raw = await new CannedProvider().complete({
-        system,
-        messages: [{ role: "user", content: input.playerText }],
+    } else {
+      try {
+        raw = await this.provider.complete({
+          system,
+          messages: [...history, { role: "user", content: input.playerText }],
+          maxTokens: this.maxTokens,
+          temperature: this.temperature,
+          timeoutMs: this.timeoutMs,
+        });
+      } catch {
+        raw = scriptedReply({
+          persona: input.persona,
+          playerText: input.playerText,
+          alreadySaid,
+          turn: turnNumber,
+        });
+        providerName = "fallback";
+      }
+    }
+    const elapsedMs = Date.now() - startedAt;
+
+    // Guard against a model that parrots one of its own earlier lines verbatim.
+    const candidate = normalizeLine(sanitize(raw));
+    if (!candidate || alreadySaid.some((line) => normalizeLine(line) === candidate)) {
+      raw = scriptedReply({
+        persona: input.persona,
+        playerText: input.playerText,
+        alreadySaid,
+        turn: turnNumber,
       });
+      providerName = providerName === this.provider.name ? "scripted" : providerName;
     }
 
     const reply: HumanizedReply = humanize(raw, input.persona, input.rng);
 
     const messages: TurnMessage[] = reply.messages.map((message, index) => {
-      const latency: LatencyPlan = planLatency({
+      let latency: LatencyPlan = planLatency({
         persona: input.persona,
         replyText: message,
         incomingText: input.playerText,
@@ -118,13 +181,15 @@ export class BotEngine {
         rng: input.rng,
         continuation: index > 0,
       });
+      // The model call already used part of the wall-clock wait; shorten the client plan.
+      if (index === 0) latency = compensateLatency(latency, elapsedMs);
       input.memory.add("partner", message);
       return { text: message, latency };
     });
 
     return {
       messages,
-      provider: this.provider.name,
+      provider: providerName,
       adversarial: hits,
       stats: reply.stats,
     };

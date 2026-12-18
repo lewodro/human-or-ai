@@ -2,6 +2,7 @@ export * from "./rng";
 export * from "./persona";
 export * from "./memory";
 export * from "./prompt";
+export * from "./fallback";
 export * from "./humanizer";
 export * from "./latency";
 export * from "./adversarial";

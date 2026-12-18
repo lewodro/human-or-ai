@@ -20,6 +20,11 @@ export class ConversationMemory {
     return this.lines.slice(-limit);
   }
 
+  /** Previous partner messages, in order — used to avoid repeating phrasing. */
+  partnerLines(): string[] {
+    return this.lines.filter((line) => line.role === "partner").map((line) => line.text);
+  }
+
   all(): MemoryLine[] {
     return [...this.lines];
   }
