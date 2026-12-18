@@ -4,7 +4,14 @@ import { eloDeltas, scoreVote } from "@hoa/shared";
 import { deriveTells, personaProfileKey } from "@hoa/bot-engine";
 import { buildShareText } from "@/lib/share";
 import { getSession } from "@/lib/session";
-import { store } from "@/lib/store";
+import {
+  hasVoted,
+  humanPartnerMessages,
+  isHumanMatch,
+  isParticipant,
+  otherParticipant,
+  store,
+} from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -16,13 +23,15 @@ export async function POST(
   const session = await getSession();
   const match = store.getMatch(id);
 
-  if (!match || match.sessionId !== session.id) {
+  if (!match || !isParticipant(match, session.id)) {
     return NextResponse.json({ error: "match not found" }, { status: 404 });
   }
-  if (match.voted) {
+  if (hasVoted(match, session.id)) {
     return NextResponse.json({ error: "already voted" }, { status: 409 });
   }
-  if (match.abandoned) {
+  const human = isHumanMatch(match);
+  const abandoned = human ? (match.abandonedBy?.includes(session.id) ?? false) : Boolean(match.abandoned);
+  if (abandoned) {
     return NextResponse.json({ error: "match abandoned" }, { status: 409 });
   }
 
@@ -49,8 +58,8 @@ export async function POST(
   const { points, multiplier } = scoreVote({ correct, confidence, streak: streakBefore });
 
   let ratingDelta = 0;
-  const personaKey = match.persona ? personaProfileKey(match.persona) : undefined;
-  if (match.persona && personaKey) {
+  const personaKey = !human && match.persona ? personaProfileKey(match.persona) : undefined;
+  if (!human && match.persona && personaKey) {
     const bot = store.getPersonaRating(personaKey);
     const elo = eloDeltas({
       playerRating: session.rating,
@@ -59,6 +68,19 @@ export async function POST(
     });
     ratingDelta = elo.player;
     store.updatePersonaRating(personaKey, elo.opponent, !correct);
+  } else if (human) {
+    // Two humans: zero-sum Elo against the other player's rating.
+    const otherId = otherParticipant(match, session.id);
+    const other = otherId ? store.getSession(otherId) : undefined;
+    if (other) {
+      const elo = eloDeltas({
+        playerRating: session.rating,
+        opponentRating: other.rating,
+        playerWon: correct,
+      });
+      ratingDelta = elo.player;
+      other.rating += elo.opponent;
+    }
   }
 
   const detectionMs = Date.now() - match.startedAt;
@@ -80,9 +102,9 @@ export async function POST(
     truth,
     difficulty: match.difficulty,
     adversarialCategories: match.adversarial,
-    partnerMessages: match.messages
-      .filter((m) => m.side === "partner")
-      .map((m) => ({ text: m.text, meta: m.meta })),
+    partnerMessages: human
+      ? humanPartnerMessages(match, session.id)
+      : match.messages.filter((m) => m.side === "partner").map((m) => ({ text: m.text, meta: m.meta })),
   });
 
   const base: Omit<RevealPayload, "shareText"> = {
@@ -112,9 +134,16 @@ export async function POST(
   };
   const reveal: RevealPayload = { ...base, shareText: buildShareText(base) };
 
-  match.voted = true;
-  match.votedAt = Date.now();
-  match.reveal = reveal;
+  if (human) {
+    match.humanVotes ??= {};
+    match.reveals ??= {};
+    match.humanVotes[session.id] = { guess, confidence, at: Date.now() };
+    match.reveals[session.id] = reveal;
+  } else {
+    match.voted = true;
+    match.votedAt = Date.now();
+    match.reveal = reveal;
+  }
 
   store.recordVote({
     matchId: match.id,
@@ -137,7 +166,7 @@ export async function POST(
   store.recordEvent("vote_cast", {
     matchId: match.id,
     personaKey,
-    payload: { guess, confidence, correct, points, detectionMs, difficulty: match.difficulty },
+    payload: { guess, confidence, correct, points, detectionMs, difficulty: match.difficulty, truth },
   });
 
   return NextResponse.json(reveal);

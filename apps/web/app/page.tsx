@@ -9,7 +9,7 @@ const STEPS = [
   {
     n: "01",
     title: "Meet a stranger",
-    body: "No profile, no name, no photo. Just an anonymous chat window and 90 seconds on the clock.",
+    body: "No profile, no name, no photo. Just an anonymous chat window and 60 seconds on the clock.",
     art: <AnonymousOrb className="h-16 w-16" />,
   },
   {
@@ -63,7 +63,7 @@ export default function HomePage() {
               </span>
             </h1>
             <p className="mt-7 max-w-md text-base leading-relaxed text-muted sm:text-lg">
-              You have 90 seconds to chat with a stranger. Then make your guess:{" "}
+              You have 60 seconds to chat with a stranger. Then make your guess:{" "}
               <span className="font-medium text-ink">human or AI?</span>
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -94,7 +94,7 @@ export default function HomePage() {
           <h2 className="font-display text-3xl font-bold leading-none tracking-tight sm:text-5xl">
             Three steps.
             <br />
-            Ninety seconds.
+            Sixty seconds.
           </h2>
           <span className="hidden pb-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted sm:block">
             How to play
@@ -194,7 +194,7 @@ export default function HomePage() {
             <AiCharacter mood="happy" className="h-20 w-20 sm:h-24 sm:w-24" animated={false} />
           </div>
           <h2 className="mt-5 font-display text-4xl font-bold tracking-tight sm:text-6xl">Think you can tell?</h2>
-          <p className="mt-3 text-sm text-muted sm:text-base">90 seconds. One stranger. One guess.</p>
+          <p className="mt-3 text-sm text-muted sm:text-base">60 seconds. One stranger. One guess.</p>
           <ButtonLink href="/play" size="lg" className="mt-8">
             Play a round
             <ArrowRight size={18} />

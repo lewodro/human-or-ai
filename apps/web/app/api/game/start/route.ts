@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
+import { ROUND_MS } from "@hoa/shared";
 import { ConversationMemory, Rng, createPersona, personaProfileKey, tierFromAccuracy } from "@hoa/bot-engine";
 import { getEngine } from "@/lib/engine";
 import { allowed } from "@/lib/limits";
@@ -9,7 +10,7 @@ import { store } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-const DURATION_MS = 90_000;
+const DURATION_MS = ROUND_MS;
 
 export async function POST(): Promise<NextResponse> {
   const h = await headers();

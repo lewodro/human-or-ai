@@ -1,10 +1,19 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/session";
-import { store } from "@/lib/store";
+import {
+  hasVoted,
+  isAbandonedFor,
+  isHumanMatch,
+  isParticipant,
+  matchMessagesFor,
+  matchReveal,
+  partnerTyping,
+  store,
+} from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-/** Public-safe snapshot of a round, used to resume after a refresh. */
+/** Public-safe snapshot of a round, used to resume after a refresh and to poll live human chats. */
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -13,19 +22,21 @@ export async function GET(
   const session = await getSession();
   const match = store.getMatch(id);
 
-  if (!match || match.sessionId !== session.id) {
+  if (!match || !isParticipant(match, session.id)) {
     return NextResponse.json({ error: "match not found" }, { status: 404 });
   }
 
+  const human = isHumanMatch(match);
   return NextResponse.json({
     matchId: match.id,
     startedAt: match.startedAt,
     endsAt: match.endsAt,
     durationMs: Math.max(0, match.endsAt - match.startedAt),
-    abandoned: match.abandoned ?? false,
-    voted: match.voted,
-    reveal: match.reveal ?? null,
-    messages: match.messages.map((m) => ({ id: m.id, side: m.side, text: m.text, at: m.at })),
+    abandoned: isAbandonedFor(match, session.id),
+    voted: hasVoted(match, session.id),
+    reveal: matchReveal(match, session.id),
+    messages: matchMessagesFor(match, session.id),
+    partnerTyping: human ? partnerTyping(match, session.id) : false,
     rating: session.rating,
     streak: session.streak,
   });
