@@ -36,6 +36,9 @@ export interface Persona {
   age: number;
   country: string;
   countryCode: string;
+  /** state / province / region, e.g. "Florida" — what a persona casually says when asked where they're from */
+  region: string;
+  city: string;
   job: string;
   hobbies: string[];
   archetype: PersonaArchetype;

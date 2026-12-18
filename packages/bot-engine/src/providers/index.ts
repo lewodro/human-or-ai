@@ -1,12 +1,14 @@
 import { CannedProvider } from "./canned";
 import { DeepSeekProvider } from "./deepseek";
 import { OllamaProvider } from "./ollama";
+import { OpenAICompatibleProvider } from "./openai";
 import type { CompletionRequest, LlmProvider } from "./types";
 
 export * from "./types";
 export { CannedProvider } from "./canned";
 export { DeepSeekProvider } from "./deepseek";
 export { OllamaProvider } from "./ollama";
+export { OpenAICompatibleProvider } from "./openai";
 
 export function withFallback(primary: LlmProvider, fallback: LlmProvider = new CannedProvider()): LlmProvider {
   return {
@@ -53,6 +55,17 @@ export interface ProviderEnv {
   DEEPSEEK_API_KEY?: string;
   DEEPSEEK_BASE_URL?: string;
   DEEPSEEK_MODEL?: string;
+  OPENAI_API_KEY?: string;
+  OPENAI_BASE_URL?: string;
+  OPENAI_MODEL?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
+  GROQ_API_KEY?: string;
+  GROQ_MODEL?: string;
+  /** generic OpenAI-compatible settings */
+  LLM_API_KEY?: string;
+  LLM_BASE_URL?: string;
+  LLM_MODEL?: string;
   OLLAMA_BASE_URL?: string;
   OLLAMA_MODEL?: string;
   LLM_TIMEOUT_MS?: string;
@@ -60,17 +73,73 @@ export interface ProviderEnv {
 }
 
 export function providerFromEnv(env: ProviderEnv = process.env as ProviderEnv): LlmProvider {
-  const fallback = new CannedProvider();
   const timeoutMs = Number(env.LLM_TIMEOUT_MS ?? 8000);
   const maxTokens = Number(env.LLM_MAX_TOKENS ?? 140);
-  const choice = env.LLM_PROVIDER ?? (env.DEEPSEEK_API_KEY ? "deepseek" : "canned");
 
-  let primary: LlmProvider = fallback;
+  const explicit = env.LLM_PROVIDER?.trim().toLowerCase();
+  const auto = env.DEEPSEEK_API_KEY
+    ? "deepseek"
+    : env.OPENAI_API_KEY
+      ? "openai"
+      : env.OPENROUTER_API_KEY
+        ? "openrouter"
+        : env.GROQ_API_KEY
+          ? "groq"
+          : env.LLM_API_KEY && env.LLM_BASE_URL && env.LLM_MODEL
+            ? "openai-compatible"
+            : "canned";
+  const choice = explicit || auto;
+
+  let primary: LlmProvider = new CannedProvider();
+
   if (choice === "deepseek" && env.DEEPSEEK_API_KEY) {
     primary = new DeepSeekProvider({
       apiKey: env.DEEPSEEK_API_KEY,
       baseUrl: env.DEEPSEEK_BASE_URL,
       model: env.DEEPSEEK_MODEL,
+      timeoutMs,
+      maxTokens,
+    });
+  } else if (choice === "openai" && env.OPENAI_API_KEY) {
+    const model = env.OPENAI_MODEL ?? env.LLM_MODEL ?? "gpt-4o-mini";
+    primary = new OpenAICompatibleProvider({
+      name: `openai:${model}`,
+      apiKey: env.OPENAI_API_KEY,
+      baseUrl: env.OPENAI_BASE_URL ?? env.LLM_BASE_URL ?? "https://api.openai.com/v1",
+      model,
+      timeoutMs,
+      maxTokens,
+    });
+  } else if (choice === "openrouter" && env.OPENROUTER_API_KEY) {
+    const model = env.OPENROUTER_MODEL ?? env.LLM_MODEL ?? "openai/gpt-4o-mini";
+    primary = new OpenAICompatibleProvider({
+      name: `openrouter:${model}`,
+      apiKey: env.OPENROUTER_API_KEY,
+      baseUrl: env.LLM_BASE_URL ?? "https://openrouter.ai/api/v1",
+      model,
+      timeoutMs,
+      maxTokens,
+    });
+  } else if (choice === "groq" && env.GROQ_API_KEY) {
+    const model = env.GROQ_MODEL ?? env.LLM_MODEL ?? "llama-3.3-70b-versatile";
+    primary = new OpenAICompatibleProvider({
+      name: `groq:${model}`,
+      apiKey: env.GROQ_API_KEY,
+      baseUrl: env.LLM_BASE_URL ?? "https://api.groq.com/openai/v1",
+      model,
+      timeoutMs,
+      maxTokens,
+    });
+  } else if (
+    (choice === "openai-compatible" || choice === "openai_compatible" || choice === "custom" || choice === "together") &&
+    env.LLM_BASE_URL &&
+    env.LLM_MODEL
+  ) {
+    primary = new OpenAICompatibleProvider({
+      name: `custom:${env.LLM_MODEL}`,
+      apiKey: env.LLM_API_KEY,
+      baseUrl: env.LLM_BASE_URL,
+      model: env.LLM_MODEL,
       timeoutMs,
       maxTokens,
     });
@@ -83,5 +152,5 @@ export function providerFromEnv(env: ProviderEnv = process.env as ProviderEnv): 
     });
   }
 
-  return new CachingProvider(withFallback(primary, fallback));
+  return new CachingProvider(primary);
 }

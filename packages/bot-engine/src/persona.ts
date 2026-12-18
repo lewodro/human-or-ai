@@ -1,25 +1,160 @@
 import type { Difficulty, Persona, PersonaArchetype, TextingStyle } from "@hoa/shared";
 import { Rng } from "./rng";
 
+interface Place {
+  /** state / province / region or well-known area */
+  region: string;
+  city: string;
+}
+
 interface Country {
   name: string;
   code: string;
   slang: string[];
+  places: Place[];
 }
 
 const COUNTRIES: Country[] = [
-  { name: "United States", code: "US", slang: ["tbh", "ngl", "lowkey", "fr", "bruh"] },
-  { name: "United Kingdom", code: "GB", slang: ["innit", "mate", "tbh", "proper", "reckon"] },
-  { name: "Canada", code: "CA", slang: ["tbh", "eh", "lowkey", "bud"] },
-  { name: "Australia", code: "AU", slang: ["mate", "yeah nah", "heaps", "arvo"] },
-  { name: "Germany", code: "DE", slang: ["tbh", "okay", "krass", "halt"] },
-  { name: "Netherlands", code: "NL", slang: ["tbh", "gezellig", "lekker", "hmm"] },
-  { name: "India", code: "IN", slang: ["yaar", "tbh", "na", "bare"] },
-  { name: "Brazil", code: "BR", slang: ["mano", "tipo", "kkk", "sério"] },
-  { name: "Nigeria", code: "NG", slang: ["sha", "abi", "omo", "tbh"] },
-  { name: "Philippines", code: "PH", slang: ["haha", "lol", "char", "opo"] },
-  { name: "Sweden", code: "SE", slang: ["tbh", "asså", "typ", "hmm"] },
-  { name: "Japan", code: "JP", slang: ["hmm", "tbh", "sou da", "lol"] },
+  {
+    name: "United States",
+    code: "US",
+    slang: ["tbh", "ngl", "lowkey", "fr", "bruh"],
+    places: [
+      { region: "Florida", city: "Tampa" },
+      { region: "Florida", city: "Orlando" },
+      { region: "Texas", city: "Austin" },
+      { region: "California", city: "San Diego" },
+      { region: "New York", city: "Buffalo" },
+      { region: "Illinois", city: "Chicago" },
+      { region: "Georgia", city: "Atlanta" },
+      { region: "Arizona", city: "Phoenix" },
+      { region: "Oregon", city: "Portland" },
+      { region: "Ohio", city: "Columbus" },
+      { region: "North Carolina", city: "Charlotte" },
+      { region: "Colorado", city: "Denver" },
+    ],
+  },
+  {
+    name: "United Kingdom",
+    code: "GB",
+    slang: ["innit", "mate", "tbh", "proper", "reckon"],
+    places: [
+      { region: "Greater Manchester", city: "Manchester" },
+      { region: "West Yorkshire", city: "Leeds" },
+      { region: "Bristol", city: "Bristol" },
+      { region: "Scotland", city: "Glasgow" },
+      { region: "Wales", city: "Cardiff" },
+      { region: "London", city: "Croydon" },
+    ],
+  },
+  {
+    name: "Canada",
+    code: "CA",
+    slang: ["tbh", "eh", "lowkey", "bud"],
+    places: [
+      { region: "Ontario", city: "Hamilton" },
+      { region: "British Columbia", city: "Vancouver" },
+      { region: "Quebec", city: "Montreal" },
+      { region: "Alberta", city: "Calgary" },
+    ],
+  },
+  {
+    name: "Australia",
+    code: "AU",
+    slang: ["mate", "yeah nah", "heaps", "arvo"],
+    places: [
+      { region: "Queensland", city: "Brisbane" },
+      { region: "New South Wales", city: "Newcastle" },
+      { region: "Victoria", city: "Melbourne" },
+      { region: "Western Australia", city: "Perth" },
+    ],
+  },
+  {
+    name: "Germany",
+    code: "DE",
+    slang: ["tbh", "okay", "krass", "halt"],
+    places: [
+      { region: "Bavaria", city: "Munich" },
+      { region: "North Rhine-Westphalia", city: "Cologne" },
+      { region: "Berlin", city: "Berlin" },
+      { region: "Hamburg", city: "Hamburg" },
+    ],
+  },
+  {
+    name: "Netherlands",
+    code: "NL",
+    slang: ["tbh", "gezellig", "lekker", "hmm"],
+    places: [
+      { region: "South Holland", city: "Rotterdam" },
+      { region: "North Holland", city: "Amsterdam" },
+      { region: "Utrecht", city: "Utrecht" },
+    ],
+  },
+  {
+    name: "India",
+    code: "IN",
+    slang: ["yaar", "tbh", "na", "bare"],
+    places: [
+      { region: "Maharashtra", city: "Pune" },
+      { region: "Karnataka", city: "Bengaluru" },
+      { region: "Delhi", city: "New Delhi" },
+      { region: "Tamil Nadu", city: "Chennai" },
+      { region: "West Bengal", city: "Kolkata" },
+    ],
+  },
+  {
+    name: "Brazil",
+    code: "BR",
+    slang: ["mano", "tipo", "kkk", "sério"],
+    places: [
+      { region: "São Paulo", city: "Campinas" },
+      { region: "Rio de Janeiro", city: "Niterói" },
+      { region: "Bahia", city: "Salvador" },
+      { region: "Pernambuco", city: "Recife" },
+    ],
+  },
+  {
+    name: "Nigeria",
+    code: "NG",
+    slang: ["sha", "abi", "omo", "tbh"],
+    places: [
+      { region: "Lagos", city: "Lagos" },
+      { region: "Rivers", city: "Port Harcourt" },
+      { region: "FCT", city: "Abuja" },
+      { region: "Oyo", city: "Ibadan" },
+    ],
+  },
+  {
+    name: "Philippines",
+    code: "PH",
+    slang: ["haha", "lol", "char", "opo"],
+    places: [
+      { region: "Cebu", city: "Cebu City" },
+      { region: "Metro Manila", city: "Quezon City" },
+      { region: "Davao", city: "Davao City" },
+    ],
+  },
+  {
+    name: "Sweden",
+    code: "SE",
+    slang: ["tbh", "asså", "typ", "hmm"],
+    places: [
+      { region: "Stockholm", city: "Stockholm" },
+      { region: "Skåne", city: "Malmö" },
+      { region: "Västra Götaland", city: "Gothenburg" },
+    ],
+  },
+  {
+    name: "Japan",
+    code: "JP",
+    slang: ["hmm", "tbh", "sou da", "lol"],
+    places: [
+      { region: "Osaka", city: "Osaka" },
+      { region: "Tokyo", city: "Yokohama" },
+      { region: "Kyoto", city: "Kyoto" },
+      { region: "Fukuoka", city: "Fukuoka" },
+    ],
+  },
 ];
 
 const FIRST_NAMES = [
@@ -50,7 +185,9 @@ const MOODS = [
 const PETS = ["cat", "dog", "rabbit", "parrot", "hamster"];
 const PET_NAMES = ["Miso", "Biscuit", "Nala", "Tofu", "Pepper", "Ozzy", "Luna", "Bean"];
 const SKILLS = ["cooking", "Spanish", "bass guitar", "skateboarding", "coding", "pottery", "driving stick"];
-const CITIES = ["Leeds", "Austin", "Hamilton", "Mannheim", "Porto", "Bristol", "Lagos", "Cebu", "Bergen", "Kyoto", "Delhi", "Recife"];
+const OTHER_CITIES = ["Leeds", "Austin", "Hamilton", "Mannheim", "Porto", "Bristol", "Lagos", "Cebu", "Bergen", "Kyoto", "Delhi", "Recife"];
+const FAVORITE_FOODS = ["tacos", "ramen", "pizza", "jollof rice", "pasta", "fried chicken", "sushi", "kebabs", "pancakes"];
+const MUSIC = ["indie stuff", "rap", "house", "old rock", "afrobeats", "lo-fi", "pop punk", "reggaeton"];
 const EVENTS = [
   "moved to a new flat last month",
   "just got dumped",
@@ -93,21 +230,32 @@ const ARCHETYPES: Record<PersonaArchetype, ArchetypeConfig> = {
   guarded: { avgWords: [4, 10], asks: [0.15, 0.45], effort: "low", lowercase: 0.6, emoji: [0, 0.1], typo: [0.01, 0.03], wpm: [26, 48], slangChance: 0.15 },
 };
 
-function buildFacts(rng: Rng, age: number): string[] {
-  const count = rng.int(3, 5);
+function buildFacts(rng: Rng, age: number, place: Place = { region: "Florida", city: "Tampa" }, job = "barista"): string[] {
+  const count = rng.int(4, 5);
+  const placeLabel = place.region === place.city ? place.city : `${place.city}, ${place.region}`;
+  const pet = `${rng.pick(PETS)} named ${rng.pick(PET_NAMES)}`;
   const pool: string[] = [
-    `has a ${rng.pick(PETS)} named ${rng.pick(PET_NAMES)}`,
+    `lives in ${placeLabel}`,
+    `has lived in ${place.city} for ${rng.int(1, 9)} years`,
+    `works as a ${job}`,
+    `has a ${pet}`,
     `works ${rng.pick(["early", "night", "weekend", "double"])} shifts`,
     `is learning ${rng.pick(SKILLS)}`,
     `lives with ${rng.pick(["a roommate", "their parents", "two friends", "their sister", "nobody"])}`,
-    `grew up in ${rng.pick(CITIES)}`,
+    `grew up in ${rng.pick(OTHER_CITIES)}`,
     rng.pick(EVENTS),
     `is ${age} and still ${rng.pick(["gets carded", "sleeps with a stuffed animal", "can't drive", "hates phone calls"])}`,
     `has ${rng.int(1, 3)} sibling${rng.chance(0.4) ? "s" : ""}`,
     `plays ${rng.pick(HOBBIES)} most weekends`,
+    `favorite food is ${rng.pick(FAVORITE_FOODS)}`,
+    `mostly listens to ${rng.pick(MUSIC)}`,
     `is ${rng.pick(["bad", "decent", "obsessed"])} at ${rng.pick(HOBBIES)}`,
   ];
-  return rng.shuffle(pool).slice(0, count);
+  const picked = rng.shuffle(pool);
+  // Always keep a concrete location + one personal detail the model can anchor on.
+  const mustHave = [pool[0], pool[3]];
+  const rest = picked.filter((fact) => !mustHave.includes(fact));
+  return [...mustHave, ...rest].slice(0, count);
 }
 
 function difficultyStyle(style: TextingStyle, difficulty: Difficulty): TextingStyle {
@@ -133,8 +281,10 @@ export function createPersona(input: { seed: number; difficulty: Difficulty }): 
   const archetype = rng.weighted(ARCHETYPE_WEIGHTS);
   const cfg = ARCHETYPES[archetype];
   const country = rng.pick(COUNTRIES);
+  const place = rng.pick(country.places);
   const age = rng.int(18, 46);
   const mood = rng.pick(MOODS);
+  const job = rng.pick(JOBS);
 
   const slangPool = rng.shuffle(country.slang);
   const slang = slangPool.slice(0, rng.int(2, 3));
@@ -164,13 +314,15 @@ export function createPersona(input: { seed: number; difficulty: Difficulty }): 
     age,
     country: country.name,
     countryCode: country.code,
-    job: rng.pick(JOBS),
+    region: place.region,
+    city: place.city,
+    job,
     hobbies: rng.shuffle(HOBBIES).slice(0, rng.int(1, 3)),
     archetype,
     mood,
     style,
     wpm: rng.int(cfg.wpm[0], cfg.wpm[1]),
-    facts: buildFacts(rng, age),
+    facts: buildFacts(rng, age, place, job),
     difficulty: input.difficulty,
   };
 }
@@ -187,7 +339,7 @@ export function describePersona(persona: Persona): string {
     persona.style.emojiRate > 0.15 ? "uses emoji" : "rarely uses emoji",
   ];
   return [
-    `${persona.age}yo ${persona.job} from ${persona.country}`,
+    `${persona.age}yo ${persona.job} from ${persona.city}, ${persona.region} (${persona.country})`,
     `mood: ${persona.mood}`,
     `texting: ${styleBits.join(", ")}`,
     `hobbies: ${persona.hobbies.join(", ")}`,
