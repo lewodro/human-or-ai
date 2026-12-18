@@ -31,23 +31,33 @@ export function GuessCard({ game }: { game: GameApi }) {
           aria-checked={game.guess === "human"}
           onClick={() => game.setGuess("human")}
           className={cn(
-            "tap relative flex min-h-[160px] flex-col items-center justify-center gap-1 rounded-[1.4rem] border-2 px-3 py-4 text-center",
+            "guess-choice tap relative flex min-h-[160px] flex-col items-center justify-center gap-1 rounded-[1.4rem] border-2 px-3 py-4 text-center",
             game.guess === "human"
               ? "border-ink bg-human/45"
               : "border-line bg-human/20 hover:border-ink/30",
           )}
         >
-          <HumanCharacter
-            mood={game.guess === "human" ? "happy" : "curious"}
-            className="h-20 w-20 sm:h-24 sm:w-24"
-            animated={false}
-          />
+          <motion.div
+            animate={reduce ? undefined : { scale: game.guess === "human" ? 1.06 : 1, rotate: game.guess === "human" ? -3 : 0 }}
+            transition={{ type: "spring", stiffness: 380, damping: 18 }}
+          >
+            <HumanCharacter
+              mood={game.guess === "human" ? "happy" : "curious"}
+              className="h-20 w-20 sm:h-24 sm:w-24"
+              animated={false}
+            />
+          </motion.div>
           <span className="font-display text-lg font-bold">Human</span>
           <span className="text-[10px] text-ink/60">a person behind the keyboard</span>
           {game.guess === "human" && (
-            <span className="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-ink text-paper">
+            <motion.span
+              initial={reduce ? false : { scale: 0, rotate: -30 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 18 }}
+              className="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-ink text-paper"
+            >
               <Check size={14} />
-            </span>
+            </motion.span>
           )}
         </button>
 
@@ -57,21 +67,31 @@ export function GuessCard({ game }: { game: GameApi }) {
           aria-checked={game.guess === "ai"}
           onClick={() => game.setGuess("ai")}
           className={cn(
-            "tap relative flex min-h-[160px] flex-col items-center justify-center gap-1 rounded-[1.4rem] border-2 px-3 py-4 text-center",
+            "guess-choice tap relative flex min-h-[160px] flex-col items-center justify-center gap-1 rounded-[1.4rem] border-2 px-3 py-4 text-center",
             game.guess === "ai" ? "border-ink bg-ai/45" : "border-line bg-ai/20 hover:border-ink/30",
           )}
         >
-          <AiCharacter
-            mood={game.guess === "ai" ? "happy" : "idle"}
-            className="h-20 w-20 sm:h-24 sm:w-24"
-            animated={false}
-          />
+          <motion.div
+            animate={reduce ? undefined : { scale: game.guess === "ai" ? 1.06 : 1, rotate: game.guess === "ai" ? 3 : 0 }}
+            transition={{ type: "spring", stiffness: 380, damping: 18 }}
+          >
+            <AiCharacter
+              mood={game.guess === "ai" ? "happy" : "idle"}
+              className="h-20 w-20 sm:h-24 sm:w-24"
+              animated={false}
+            />
+          </motion.div>
           <span className="font-display text-lg font-bold">AI</span>
           <span className="text-[10px] text-ink/60">a machine behind the keyboard</span>
           {game.guess === "ai" && (
-            <span className="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-ink text-paper">
+            <motion.span
+              initial={reduce ? false : { scale: 0, rotate: -30 }}
+              animate={{ scale: 1, rotate: 0 }}
+              transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 520, damping: 18 }}
+              className="absolute right-3 top-3 grid h-6 w-6 place-items-center rounded-full bg-ink text-paper"
+            >
               <Check size={14} />
-            </span>
+            </motion.span>
           )}
         </button>
       </div>
@@ -104,6 +124,9 @@ export function GuessCard({ game }: { game: GameApi }) {
         disabled={!game.guess || game.submitting}
         onClick={() => void game.submitVote()}
       >
+        {game.submitting && (
+          <span className="mr-1 h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
+        )}
         {game.submitting ? "Locking in…" : "Lock in my guess"}
       </Button>
       <p className="mt-2 text-center text-[10px] text-faint">Points only. No money involved.</p>

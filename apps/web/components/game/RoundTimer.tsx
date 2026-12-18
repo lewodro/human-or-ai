@@ -1,4 +1,6 @@
-export function RoundTimer({ remainingMs, totalMs = 90_000 }: { remainingMs: number; totalMs?: number }) {
+import { ROUND_MS } from "@hoa/shared";
+
+export function RoundTimer({ remainingMs, totalMs = ROUND_MS }: { remainingMs: number; totalMs?: number }) {
   const seconds = Math.max(0, Math.ceil(remainingMs / 1000));
   const mm = Math.floor(seconds / 60);
   const ss = String(seconds % 60).padStart(2, "0");
@@ -8,13 +10,13 @@ export function RoundTimer({ remainingMs, totalMs = 90_000 }: { remainingMs: num
 
   return (
     <div
-      className="flex items-center gap-1.5"
+      className={`flex items-center gap-1.5 ${urgent ? "timer-urgent" : ""}`}
       role="timer"
       aria-live="off"
       aria-label={`Time remaining: ${mm} minutes ${ss} seconds`}
     >
       <span
-        className="relative grid h-7 w-7 place-items-center rounded-full transition-colors"
+        className="relative grid h-7 w-7 place-items-center rounded-full"
         style={{
           background: `conic-gradient(${color} ${fraction * 360}deg, color-mix(in srgb, var(--ink) 12%, transparent) 0)`,
         }}

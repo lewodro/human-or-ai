@@ -1,17 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import { motion, useReducedMotion } from "motion/react";
 import { AnonymousOrb } from "./brand/Characters";
 import { cn } from "@/lib/cn";
 
 const MESSAGES = [
-  { side: "them", text: "ok weird question. do you like your job?" },
-  { side: "you", text: "define like" },
-  { side: "them", text: "lol fair. what do you do then" },
+  { side: "them", text: "ok weird question. where u from?" },
+  { side: "you", text: "why" },
+  { side: "them", text: "idk just curious. florida btw" },
 ] as const;
 
 export function ExampleChat() {
   const [guess, setGuess] = useState<"human" | "ai" | null>(null);
+  const reduce = useReducedMotion();
 
   return (
     <div className="relative">
@@ -21,15 +23,25 @@ export function ExampleChat() {
             <AnonymousOrb className="h-9 w-9" />
             <div>
               <div className="text-sm font-semibold leading-none">stranger</div>
-              <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-faint">anonymous · 90 seconds</div>
+              <div className="mt-1 text-[10px] uppercase tracking-[0.16em] text-faint">anonymous · 60 seconds</div>
             </div>
           </div>
-          <div className="rounded-full border border-line px-3 py-1 text-[11px] tabular-nums text-muted">01:12</div>
+          <div className="rounded-full border border-line px-3 py-1 text-[11px] tabular-nums text-muted">00:54</div>
         </div>
 
         <div className="space-y-3 px-4 py-5 sm:px-5">
           {MESSAGES.map((message, index) => (
-            <div key={index} className={cn("flex", message.side === "you" ? "justify-end" : "justify-start")}>
+            <motion.div
+              key={index}
+              initial={reduce ? false : { opacity: 0, x: message.side === "you" ? 18 : -18, y: 6 }}
+              animate={{ opacity: 1, x: 0, y: 0 }}
+              transition={
+                reduce
+                  ? { duration: 0 }
+                  : { type: "spring", stiffness: 360, damping: 26, delay: 0.08 * index }
+              }
+              className={cn("flex", message.side === "you" ? "justify-end" : "justify-start")}
+            >
               <div
                 className={cn(
                   "max-w-[82%] rounded-[1.2rem] px-4 py-2.5 text-[13px] leading-relaxed",
@@ -40,13 +52,17 @@ export function ExampleChat() {
               >
                 {message.text}
               </div>
-            </div>
+            </motion.div>
           ))}
           <div className="flex items-center gap-2 pl-1 text-[11px] text-muted">
             <span className="flex gap-1 rounded-full border border-line bg-paper px-3 py-2">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted" />
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted [animation-delay:150ms]" />
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted [animation-delay:300ms]" />
+              {[0, 1, 2].map((i) => (
+                <span
+                  key={i}
+                  className="typing-dot h-1.5 w-1.5 rounded-full bg-muted"
+                  style={{ animationDelay: `${i * 0.14}s` }}
+                />
+              ))}
             </span>
             stranger is typing
           </div>
@@ -82,17 +98,23 @@ export function ExampleChat() {
           </div>
           <div className="mt-3 min-h-[2.25rem]" aria-live="polite">
             {guess ? (
-              <p className="text-[12px] leading-relaxed text-muted">
+              <motion.p
+                key={guess}
+                initial={reduce ? false : { opacity: 0, y: 8, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 420, damping: 24 }}
+                className="text-[12px] leading-relaxed text-muted"
+              >
                 {guess === "human" ? "A person. Maybe." : "A machine. Maybe."}{" "}
                 <span className="text-ink">No spoilers.</span> That&apos;s the game.
-              </p>
+              </motion.p>
             ) : (
               <p className="text-[12px] leading-relaxed text-faint">Pick one. You won&apos;t be told either way.</p>
             )}
           </div>
         </div>
       </div>
-      <div className="absolute -right-2 -top-3 rotate-3 rounded-full bg-lime px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-on-color shadow-sm">
+      <div className="wiggle-soft absolute -right-2 -top-3 rotate-3 rounded-full bg-lime px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-on-color shadow-sm">
         example
       </div>
     </div>

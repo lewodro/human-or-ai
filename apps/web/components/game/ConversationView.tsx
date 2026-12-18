@@ -44,7 +44,7 @@ export function ConversationView({ game }: { game: GameApi }) {
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
-          <RoundTimer remainingMs={game.remainingMs} />
+          <RoundTimer remainingMs={game.remainingMs} totalMs={game.match?.durationMs} />
           <button
             type="button"
             onClick={() => setReportOpen((v) => !v)}
@@ -110,11 +110,14 @@ export function ConversationView({ game }: { game: GameApi }) {
           <MessageBubble key={message.id} message={message} onRetry={(id) => void game.retry(id)} />
         ))}
         {game.typing && (
-          <div className="flex items-center gap-2 text-[11px] text-muted" aria-label="Stranger is typing">
-            <span className="rounded-full rounded-bl-md bg-surface-2 px-3 py-2">
+          <div
+            className="bubble-in flex items-center gap-2 text-[11px] text-muted"
+            aria-label="Stranger is typing"
+          >
+            <span className="rounded-full rounded-bl-md border border-line bg-paper px-3 py-2">
               <TypingDots />
             </span>
-            <span>typing</span>
+            <span className="animate-pulse">typing</span>
           </div>
         )}
       </div>
