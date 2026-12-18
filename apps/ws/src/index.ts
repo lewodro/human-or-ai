@@ -13,7 +13,7 @@ import {
  * Phase (b) matchmaking relay.
  *
  * - Two waiting humans are paired immediately.
- * - A lone waiter falls back to a bot after 5s.
+ * - A lone waiter falls back to a bot after 4s.
  * - Everyone gets the same wire shape, so the client cannot tell them apart.
  *
  * The queue is in-memory per process. For multi-instance deploys, swap it for
@@ -21,8 +21,8 @@ import {
  */
 
 const PORT = Number(process.env.WS_PORT ?? 8787);
-const ROUND_MS = 90_000;
-const BOT_FALLBACK_MS = 5_000;
+const ROUND_MS = 60_000;
+const BOT_FALLBACK_MS = 4_000;
 
 interface Client {
   id: string;

@@ -1,16 +1,5 @@
-import type {
-  AnalyticsSnapshot,
-  Difficulty,
-  LeaderboardEntry,
-  LeaderboardScope,
-  PartnerKind,
-  Persona,
-  PersonaArchetype,
-  RevealPayload,
-  Tell,
-  TurnMessage,
-} from "@hoa/shared";
-import type { ConversationMemory } from "@hoa/bot-engine";
+import { HUMAN_WAIT_MS, ROUND_MS, type AnalyticsSnapshot, type Difficulty, type LeaderboardEntry, type LeaderboardScope, type PartnerKind, type Persona, type PersonaArchetype, type RevealPayload, type Tell, type TurnMessage } from "@hoa/shared";
+import { ConversationMemory } from "@hoa/bot-engine";
 
 export interface SessionState {
   id: string;
@@ -34,6 +23,10 @@ export interface StoredMessage {
   side: "player" | "partner";
   text: string;
   at: number;
+  /** human matches: the session that sent this message */
+  senderId?: string;
+  /** client-generated id used to make sends idempotent */
+  clientId?: string;
   meta?: {
     latencyMs?: number;
     words?: number;
@@ -63,6 +56,96 @@ export interface MatchState {
   votedAt?: number;
   reveal?: RevealPayload;
   turnCache?: Map<string, TurnMessage[]>;
+  /** human-vs-human matches store both participant session ids */
+  participants?: string[];
+  /** human matches: per-session guesses */
+  humanVotes?: Record<string, { guess: "human" | "ai"; confidence: number; at: number }>;
+  /** human matches: per-session reveals */
+  reveals?: Record<string, RevealPayload>;
+  /** human matches: sessions that left without finishing */
+  abandonedBy?: string[];
+  /** human matches: sessionId → typing-until timestamp */
+  typing?: Record<string, number>;
+}
+
+export interface QueueEntry {
+  ticket: string;
+  sessionId: string;
+  joinedAt: number;
+  expiresAt: number;
+  matchedMatchId?: string;
+}
+
+export type QueueJoinResult =
+  | { status: "matched"; match: MatchState }
+  | { status: "waiting"; ticket: string; waitMs: number };
+
+export type QueuePollResult =
+  | { status: "matched"; match: MatchState }
+  | { status: "waiting"; ticket: string; waitMs: number }
+  | { status: "timeout" };
+
+// ── human-match helpers ──────────────────────────────────────────────────────
+
+export function isHumanMatch(match: MatchState): boolean {
+  return match.partnerKind === "human" || (match.participants?.length ?? 0) > 0;
+}
+
+export function participantIds(match: MatchState): string[] {
+  return match.participants ?? [match.sessionId];
+}
+
+export function isParticipant(match: MatchState, sessionId: string): boolean {
+  return match.sessionId === sessionId || (match.participants?.includes(sessionId) ?? false);
+}
+
+export function otherParticipant(match: MatchState, sessionId: string): string | undefined {
+  return participantIds(match).find((id) => id !== sessionId);
+}
+
+export function hasVoted(match: MatchState, sessionId: string): boolean {
+  if (isHumanMatch(match)) return Boolean(match.humanVotes?.[sessionId] || match.reveals?.[sessionId]);
+  return match.voted && match.sessionId === sessionId;
+}
+
+export function matchReveal(match: MatchState, sessionId: string): RevealPayload | null {
+  if (isHumanMatch(match)) return match.reveals?.[sessionId] ?? null;
+  return match.sessionId === sessionId ? (match.reveal ?? null) : null;
+}
+
+/** True when the match is over for this viewer (bot abandoned, or any human participant left). */
+export function isAbandonedFor(match: MatchState, _sessionId: string): boolean {
+  if (isHumanMatch(match)) return (match.abandonedBy?.length ?? 0) > 0;
+  return Boolean(match.abandoned);
+}
+
+export function partnerTyping(match: MatchState, sessionId: string, now = Date.now()): boolean {
+  if (!isHumanMatch(match)) return false;
+  const other = otherParticipant(match, sessionId);
+  if (!other) return false;
+  return (match.typing?.[other] ?? 0) > now;
+}
+
+export function humanPartnerMessages(match: MatchState, sessionId: string): { text: string; meta?: StoredMessage["meta"] }[] {
+  return match.messages
+    .filter((m) => (m.senderId ?? match.sessionId) !== sessionId)
+    .map((m) => ({ text: m.text, meta: m.meta }));
+}
+
+/** Messages mapped into the viewer's perspective (player = you, partner = the other side). */
+export function matchMessagesFor(
+  match: MatchState,
+  sessionId: string,
+): { id: string; side: "player" | "partner"; text: string; at: number }[] {
+  if (!isHumanMatch(match)) {
+    return match.messages.map((m) => ({ id: m.id, side: m.side, text: m.text, at: m.at }));
+  }
+  return match.messages.map((m) => ({
+    id: m.id,
+    side: (m.senderId ?? match.sessionId) === sessionId ? ("player" as const) : ("partner" as const),
+    text: m.text,
+    at: m.at,
+  }));
 }
 
 export interface VoteRecord {
@@ -142,6 +225,7 @@ export class MemoryStore {
   votes: VoteRecord[] = [];
   events: EventRecord[] = [];
   reports: ReportRecord[] = [];
+  readonly queue = new Map<string, QueueEntry>();
 
   constructor() {
     const shouldSeed =
@@ -211,6 +295,13 @@ export class MemoryStore {
     return this.sessions.get(sessionId);
   }
 
+  private trimMatches(): void {
+    if (this.matches.size > 300) {
+      const oldest = [...this.matches.values()].sort((a, b) => a.startedAt - b.startedAt)[0];
+      if (oldest) this.matches.delete(oldest.id);
+    }
+  }
+
   createMatch(input: {
     sessionId: string;
     persona?: Persona;
@@ -222,10 +313,7 @@ export class MemoryStore {
     memory: ConversationMemory;
     mode?: "classic" | "quick";
   }): MatchState {
-    if (this.matches.size > 300) {
-      const oldest = [...this.matches.values()].sort((a, b) => a.startedAt - b.startedAt)[0];
-      if (oldest) this.matches.delete(oldest.id);
-    }
+    this.trimMatches();
     const match: MatchState = {
       id: id("m"),
       sessionId: input.sessionId,
@@ -250,10 +338,131 @@ export class MemoryStore {
     return this.matches.get(matchId);
   }
 
+  /** Creates a two-person match. Neither participant gets a persona. */
+  createHumanMatch(input: {
+    sessionA: string;
+    sessionB: string;
+    country?: string;
+    startedAt?: number;
+    endsAt?: number;
+    difficulty?: Difficulty;
+  }): MatchState {
+    this.trimMatches();
+    const startedAt = input.startedAt ?? Date.now();
+    const match: MatchState = {
+      id: id("m"),
+      sessionId: input.sessionA,
+      seed: Math.floor(Math.random() * 2 ** 31),
+      partnerKind: "human",
+      difficulty: input.difficulty ?? "medium",
+      mode: "classic",
+      country: input.country ?? "XX",
+      startedAt,
+      endsAt: input.endsAt ?? startedAt + ROUND_MS,
+      messages: [],
+      memory: new ConversationMemory([]),
+      adversarial: [],
+      voted: false,
+      participants: [input.sessionA, input.sessionB],
+      humanVotes: {},
+      reveals: {},
+      abandonedBy: [],
+      typing: {},
+    };
+    this.matches.set(match.id, match);
+    return match;
+  }
+
+  /** Adds this session to the human queue, pairing immediately with a waiting stranger. */
+  joinQueue(input: { sessionId: string; country?: string; now?: number }): QueueJoinResult {
+    const now = input.now ?? Date.now();
+    this.pruneQueue(now);
+    this.leaveQueueBySession(input.sessionId);
+    for (const entry of this.queue.values()) {
+      if (entry.matchedMatchId) continue;
+      if (entry.sessionId === input.sessionId) continue;
+      if (now >= entry.expiresAt) continue;
+      const match = this.createHumanMatch({
+        sessionA: entry.sessionId,
+        sessionB: input.sessionId,
+        country: this.getSession(entry.sessionId)?.country ?? input.country ?? "XX",
+        startedAt: now,
+      });
+      entry.matchedMatchId = match.id;
+      this.recordEvent("human_match_started", { matchId: match.id });
+      return { status: "matched", match };
+    }
+    const ticket = `q_${crypto.randomUUID()}`;
+    const entry: QueueEntry = {
+      ticket,
+      sessionId: input.sessionId,
+      joinedAt: now,
+      expiresAt: now + HUMAN_WAIT_MS,
+    };
+    this.queue.set(ticket, entry);
+    return { status: "waiting", ticket, waitMs: HUMAN_WAIT_MS };
+  }
+
+  pollQueue(input: { ticket: string; sessionId: string; now?: number }): QueuePollResult {
+    const now = input.now ?? Date.now();
+    this.pruneQueue(now);
+    const entry = this.queue.get(input.ticket);
+    if (!entry || entry.sessionId !== input.sessionId) return { status: "timeout" };
+    if (entry.matchedMatchId) {
+      this.queue.delete(entry.ticket);
+      const match = this.matches.get(entry.matchedMatchId);
+      if (!match) return { status: "timeout" };
+      return { status: "matched", match };
+    }
+    if (now >= entry.expiresAt) {
+      this.queue.delete(entry.ticket);
+      return { status: "timeout" };
+    }
+    return { status: "waiting", ticket: entry.ticket, waitMs: entry.expiresAt - now };
+  }
+
+  leaveQueue(ticket: string, sessionId: string): boolean {
+    const entry = this.queue.get(ticket);
+    if (!entry || entry.sessionId !== sessionId || entry.matchedMatchId) return false;
+    this.queue.delete(ticket);
+    return true;
+  }
+
+  leaveQueueBySession(sessionId: string): void {
+    for (const [ticket, entry] of this.queue) {
+      if (entry.sessionId === sessionId && !entry.matchedMatchId) this.queue.delete(ticket);
+    }
+  }
+
+  private pruneQueue(now: number): void {
+    for (const [ticket, entry] of this.queue) {
+      // Keep freshly matched tickets around long enough for the waiter's next poll.
+      const ttl = entry.matchedMatchId ? 60_000 : HUMAN_WAIT_MS + 5_000;
+      if (now - entry.joinedAt > ttl) this.queue.delete(ticket);
+    }
+  }
+
+  setTyping(matchId: string, sessionId: string, untilMs: number): void {
+    const match = this.matches.get(matchId);
+    if (!match || !isHumanMatch(match)) return;
+    match.typing ??= {};
+    match.typing[sessionId] = untilMs;
+  }
+
   abandonActiveMatches(sessionId: string): void {
     const now = Date.now();
+    this.leaveQueueBySession(sessionId);
     for (const match of this.matches.values()) {
-      if (match.sessionId === sessionId && !match.voted && match.endsAt > now) {
+      if (match.endsAt <= now) continue;
+      if (isHumanMatch(match)) {
+        if (!isParticipant(match, sessionId)) continue;
+        if (hasVoted(match, sessionId)) continue;
+        match.abandonedBy ??= [];
+        if (!match.abandonedBy.includes(sessionId)) match.abandonedBy.push(sessionId);
+        match.endsAt = Math.min(match.endsAt, now);
+        continue;
+      }
+      if (match.sessionId === sessionId && !match.voted) {
         match.abandoned = true;
         match.endsAt = now;
       }

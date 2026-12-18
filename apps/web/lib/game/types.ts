@@ -22,10 +22,22 @@ export interface StartResponse extends MatchInfo {
   streak: number;
 }
 
+export interface QueueWaiting {
+  status: "waiting";
+  ticket: string;
+  waitMs: number;
+}
+
+export type QueueMatched = StartResponse & { status: "matched" };
+export type QueueJoinResponse = QueueMatched | QueueWaiting | { status: "timeout" };
+export type QueuePollResponse = QueueMatched | QueueWaiting | { status: "timeout" };
+
 export interface ResumeResponse extends MatchInfo {
   voted: boolean;
   reveal: RevealPayload | null;
   abandoned: boolean;
+  /** true while the other human in a live match is typing */
+  partnerTyping?: boolean;
   messages: { id: string; side: "player" | "partner"; text: string; at: number }[];
   rating: number;
   streak: number;

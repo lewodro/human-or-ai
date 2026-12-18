@@ -6,7 +6,7 @@ import { allowed, chargeTokens, estimateTokens } from "@/lib/limits";
 import { clientIp } from "@/lib/country";
 import { checkMessage, stripLinks } from "@/lib/safety";
 import { getSession } from "@/lib/session";
-import { store } from "@/lib/store";
+import { hasVoted, isAbandonedFor, isHumanMatch, isParticipant, store } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
@@ -20,14 +20,15 @@ export async function POST(
   const session = await getSession();
   const match = store.getMatch(id);
 
-  if (!match || match.sessionId !== session.id) {
+  if (!match || !isParticipant(match, session.id)) {
     return NextResponse.json({ error: "match not found" }, { status: 404 });
   }
-  if (match.voted || match.abandoned || Date.now() >= match.endsAt) {
+  if (hasVoted(match, session.id) || isAbandonedFor(match, session.id) || Date.now() >= match.endsAt) {
     return NextResponse.json({ error: "time_up" }, { status: 409 });
   }
-  if (!match.persona) {
-    return NextResponse.json({ error: "human matches are handled by the websocket relay" }, { status: 409 });
+  const human = isHumanMatch(match);
+  if (!human && !match.persona) {
+    return NextResponse.json({ error: "match unavailable" }, { status: 409 });
   }
 
   let body: { text?: unknown; clientId?: unknown };
@@ -39,13 +40,23 @@ export async function POST(
 
   const clientId = typeof body.clientId === "string" ? body.clientId.slice(0, 80) : undefined;
   if (clientId) {
-    const cached = match.turnCache?.get(clientId);
-    if (cached) {
-      return NextResponse.json({
-        messages: cached,
-        timeLeftMs: Math.max(0, match.endsAt - Date.now()),
-        duplicate: true,
-      });
+    if (human) {
+      if (match.messages.some((m) => m.clientId === clientId && m.senderId === session.id)) {
+        return NextResponse.json({
+          messages: [],
+          timeLeftMs: Math.max(0, match.endsAt - Date.now()),
+          duplicate: true,
+        });
+      }
+    } else {
+      const cached = match.turnCache?.get(clientId);
+      if (cached) {
+        return NextResponse.json({
+          messages: cached,
+          timeLeftMs: Math.max(0, match.endsAt - Date.now()),
+          duplicate: true,
+        });
+      }
     }
   }
 
@@ -57,11 +68,37 @@ export async function POST(
   if (!checked.ok) {
     return NextResponse.json({ error: checked.reason }, { status: 422 });
   }
-  if (!chargeTokens(ip, estimateTokens(checked.text))) {
+  if (!human && !chargeTokens(ip, estimateTokens(checked.text))) {
     return NextResponse.json({ error: "daily bot budget reached, try later" }, { status: 429 });
   }
 
   const text = stripLinks(checked.text);
+
+  // ── Human partner: just publish the message to the shared log. ──────────────
+  if (human) {
+    const now = Date.now();
+    const previousOther = [...match.messages].reverse().find((m) => m.senderId && m.senderId !== session.id);
+    store.addMessage(id, {
+      side: "player",
+      text,
+      senderId: session.id,
+      clientId,
+      at: now,
+      meta: {
+        words: text.split(/\s+/).filter(Boolean).length,
+        latencyMs: previousOther ? Math.min(60_000, Math.max(0, now - previousOther.at)) : undefined,
+      },
+    });
+    return NextResponse.json({
+      messages: [],
+      timeLeftMs: Math.max(0, match.endsAt - now),
+    });
+  }
+
+  // ── AI partner ──────────────────────────────────────────────────────────────
+  if (!match.persona) {
+    return NextResponse.json({ error: "match unavailable" }, { status: 409 });
+  }
   store.addMessage(id, { side: "player", text });
 
   const rng = new Rng(match.seed + match.messages.length * 7919);

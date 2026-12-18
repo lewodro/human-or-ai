@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Human or AI?",
     short_name: "Human or AI",
-    description: "Chat with a stranger for 90 seconds. Then guess whether they're human or AI.",
+    description: "Chat with a stranger for 60 seconds. Then guess whether they're human or AI.",
     start_url: "/play",
     display: "standalone",
     background_color: "#F5F2EA",
