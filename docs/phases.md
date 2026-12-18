@@ -32,7 +32,7 @@
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 89 unit tests (shared 8, bot-engine 40, web 41)
+- [x] 99 unit tests (shared 8, bot-engine 50, web 41)
 - [x] Playwright verification suite: 108 checks against a production build
 
 ## (b) Human matchmaking — live in the web app

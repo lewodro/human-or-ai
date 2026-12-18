@@ -126,3 +126,102 @@ describe("persona-aware fallback replies", () => {
     expect(text.includes(persona.region.toLowerCase()) || text.includes(persona.city.toLowerCase())).toBe(true);
   });
 });
+
+describe("human-like brevity and pacing", () => {
+  it("answers greetings with tiny texts, never assistant-style paragraphs", () => {
+    for (let seed = 0; seed < 25; seed++) {
+      const persona = createPersona({ seed, difficulty: "medium" });
+      for (const greeting of ["hii", "hey", "heyy", "yo", "wsp", "sup", "whats up", "hi how are u"]) {
+        const reply = scriptedReply({ persona, playerText: greeting }).toLowerCase();
+        expect(reply.length).toBeGreaterThan(0);
+        expect(reply.split(/\s+/).length).toBeLessThanOrEqual(6);
+        expect(reply).not.toMatch(/how can i|great question|assist|nice to meet|doing today|how are you doing/);
+      }
+    }
+  });
+
+  it("answers 'where u from' with region/city and sometimes a tiny 'wbu' back", () => {
+    const persona = usPersona();
+    const replies = Array.from({ length: 24 }, (_, turn) =>
+      scriptedReply({ persona, playerText: "where u from", turn }).toLowerCase(),
+    );
+    for (const reply of replies) {
+      expect(reply.includes(persona.region.toLowerCase()) || reply.includes(persona.city.toLowerCase())).toBe(true);
+      expect(reply.split(/\s+/).length).toBeLessThanOrEqual(5);
+      expect(reply).not.toMatch(/united states|usa/);
+    }
+    const asked = replies.filter((r) => /\b(wbu|hbu|u\?)\b/.test(r)).length;
+    expect(asked).toBeGreaterThan(0);
+    expect(asked).toBeLessThan(replies.length);
+  });
+
+  it("rarely asks something back and never twice in a row", () => {
+    const persona = usPersona();
+    const questions = [
+      "where u from",
+      "what do u do",
+      "how old r u",
+      "what do u do for fun",
+      "do u like pizza",
+      "whats ur name",
+      "do u have pets",
+      "what music u into",
+    ];
+    type Line = { role: "player" | "partner"; text: string };
+    const history: Line[] = [];
+    const said: string[] = [];
+    let asked = 0;
+    let prevAsked = false;
+    for (let turn = 0; turn < 48; turn++) {
+      const text = questions[turn % questions.length];
+      const reply = scriptedReply({ persona, playerText: text, turn, history: [...history], alreadySaid: [...said] });
+      const isQ = /\?|\b(wbu|hbu)\b/i.test(reply);
+      if (prevAsked) expect(isQ).toBe(false);
+      asked += isQ ? 1 : 0;
+      prevAsked = isQ;
+      history.push({ role: "player", text }, { role: "partner", text: reply });
+      said.push(reply);
+    }
+    expect(asked).toBeGreaterThan(0);
+    expect(asked / 48).toBeLessThan(0.45);
+  });
+
+  it("keeps every reply short even for longer incoming messages", () => {
+    const persona = usPersona();
+    const longIncoming =
+      "honestly i had such a long day at work today and my manager kept changing the schedule and then it rained on the way home";
+    const reply = scriptedReply({ persona, playerText: longIncoming, turn: 3 });
+    expect(reply.split(/\s+/).length).toBeLessThanOrEqual(9);
+  });
+
+  it("resolves a bare 'wbu' from the conversation history", () => {
+    const persona = usPersona();
+    // The partner never asked anything, so "wbu" refers back to the player's own question.
+    const reply = scriptedReply({
+      persona,
+      playerText: "wbu",
+      turn: 5,
+      alreadySaid: ["hey", "texas"],
+      history: [
+        { role: "partner", text: "hey" },
+        { role: "player", text: "where u from" },
+        { role: "partner", text: "texas" },
+      ],
+    }).toLowerCase();
+    expect(reply.includes(persona.region.toLowerCase()) || reply.includes(persona.city.toLowerCase())).toBe(true);
+
+    // The partner asked first ("hey wbu"); "wbu" gets a plain answer, never another question.
+    const reply2 = scriptedReply({
+      persona,
+      playerText: "wbu",
+      turn: 6,
+      alreadySaid: ["hey wbu"],
+      history: [
+        { role: "player", text: "hey" },
+        { role: "partner", text: "hey wbu" },
+      ],
+    }).toLowerCase();
+    expect(reply2.length).toBeGreaterThan(0);
+    expect(reply2).not.toContain("wbu");
+  });
+});

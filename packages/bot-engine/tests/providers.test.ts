@@ -3,8 +3,12 @@ import { OpenAICompatibleProvider } from "../src/providers/openai";
 import { providerFromEnv } from "../src/providers/index";
 import { buildSystemPrompt } from "../src/prompt";
 import { createPersona } from "../src/persona";
-import { compensateLatency } from "../src/engine";
-import type { LatencyPlan } from "@hoa/shared";
+import { BotEngine, compensateLatency } from "../src/engine";
+import { ConversationMemory } from "../src/memory";
+import { Rng } from "../src/rng";
+import { incomingBudget, replyWordBudget, tameTrailingQuestion } from "../src/replyStyle";
+import type { LlmProvider } from "../src/providers/types";
+import type { LatencyPlan, Persona } from "@hoa/shared";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -145,5 +149,107 @@ describe("prompt and latency", () => {
     expect(huge.beforeMs).toBe(0);
     expect(huge.segments.every((s) => s.durationMs >= 1)).toBe(true);
     expect(huge.totalMs).toBeGreaterThan(0);
+  });
+});
+
+/** Persona with every random post-processing layer turned off, so tests are exact. */
+function plainPersona(): Persona {
+  const base = createPersona({ seed: 12345, difficulty: "medium" });
+  return {
+    ...base,
+    archetype: "guarded",
+    style: {
+      ...base.style,
+      lowercase: true,
+      punctuation: "minimal",
+      slang: [],
+      emojiRate: 0,
+      typoRate: 0,
+      avgWords: 6,
+      effort: "low",
+    },
+  };
+}
+
+describe("reply shaping", () => {
+  it("mirrors short incoming messages with a small word budget", () => {
+    const persona = plainPersona();
+    const greeting = incomingBudget("hii");
+    expect(greeting.greetingOnly).toBe(true);
+    expect(greeting.maxWords).toBeLessThanOrEqual(5);
+    expect(incomingBudget("wsp").whatsUp).toBe(true);
+    expect(incomingBudget("hey what's up").greetingOnly).toBe(true);
+    expect(incomingBudget("hey how are you").howAreYou).toBe(true);
+    const where = incomingBudget("where u from");
+    expect(where.terse).toBe(true);
+    expect(replyWordBudget(persona, where)).toBeLessThanOrEqual(5);
+    const long = incomingBudget(
+      "so i was thinking about what happened yesterday at the store when you walked in with your friend",
+    );
+    expect(long.maxWords).toBeGreaterThan(where.maxWords);
+    expect(replyWordBudget(persona, long)).toBeLessThanOrEqual(long.maxWords);
+  });
+
+  it("trims a trailing question when the partner already asked one", () => {
+    expect(tameTrailingQuestion("what about you?")).toBe("wbu");
+    expect(tameTrailingQuestion("im good, how about you?")).toBe("im good");
+    expect(tameTrailingQuestion("im a line cook. How about you?")).toBe("im a line cook.");
+    expect(tameTrailingQuestion("florida wbu")).toBe("florida wbu");
+    expect(tameTrailingQuestion("no idea lol")).toBe("no idea lol");
+  });
+
+  it("puts persona-specific few-shot examples and length rules in the prompt", () => {
+    const persona = createPersona({ seed: 12345, difficulty: "medium" });
+    const prompt = buildSystemPrompt({ persona, memorySummary: "The chat just started." });
+    expect(prompt.toLowerCase()).toContain(`${persona.region.toLowerCase()} wbu`);
+    expect(prompt.toLowerCase()).toContain("nm u?");
+    expect(prompt).toContain("words or fewer");
+    expect(prompt).toContain("Stranger: where u from");
+    expect(prompt).toContain("Do NOT ask a question back every message");
+  });
+});
+
+describe("BotEngine reply shaping", () => {
+  it("drops a back-to-back counter-question from the model", async () => {
+    const replies = ["texas wbu", "im a line cook, how about you?"];
+    let i = 0;
+    const provider: LlmProvider = {
+      name: "fake",
+      async complete() {
+        return replies[Math.min(i++, replies.length - 1)];
+      },
+    };
+    const persona = plainPersona();
+    const memory = new ConversationMemory(persona.facts);
+    const engine = new BotEngine({ provider });
+
+    const first = await engine.respond({ persona, memory, playerText: "where u from", difficulty: "medium", rng: new Rng(1) });
+    expect(first.provider).toBe("fake");
+    expect(first.messages.map((m) => m.text).join(" ").toLowerCase()).toBe("texas wbu");
+
+    const second = await engine.respond({ persona, memory, playerText: "what do you do", difficulty: "medium", rng: new Rng(2) });
+    expect(second.provider).toBe("fake");
+    expect(second.messages.map((m) => m.text).join(" ").toLowerCase()).toBe("im a line cook");
+  });
+
+  it("caps a long model answer when the player only said hi", async () => {
+    const provider: LlmProvider = {
+      name: "fake",
+      async complete() {
+        return "Honestly I work as a line cook at a diner downtown and I really enjoy cooking for people every single day.";
+      },
+    };
+    const persona = plainPersona();
+    const engine = new BotEngine({ provider });
+    const turn = await engine.respond({
+      persona,
+      memory: new ConversationMemory(persona.facts),
+      playerText: "hii",
+      difficulty: "medium",
+      rng: new Rng(5),
+    });
+    const text = turn.messages.map((m) => m.text).join(" ").toLowerCase();
+    expect(text.split(/\s+/).length).toBeLessThanOrEqual(5);
+    expect(text).not.toContain("cooking for people");
   });
 });
