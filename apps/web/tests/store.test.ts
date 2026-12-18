@@ -1,21 +1,20 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { Tell } from "@hoa/shared";
+import { ROUND_MS, type Tell } from "@hoa/shared";
 import { ConversationMemory } from "@hoa/bot-engine";
 
 process.env.SEED_DEMO = "false";
 
-let MemoryStore: typeof import("../lib/store").MemoryStore;
-let isoWeekKey: typeof import("../lib/store").isoWeekKey;
+let storeMod: typeof import("../lib/store");
 
 beforeAll(async () => {
-  ({ MemoryStore, isoWeekKey } = await import("../lib/store"));
+  storeMod = await import("../lib/store");
 });
 
 function makeStore() {
-  return new MemoryStore();
+  return new storeMod.MemoryStore();
 }
 
-function makeMatch(store: InstanceType<typeof MemoryStore>, sessionId: string) {
+function makeMatch(store: InstanceType<typeof storeMod.MemoryStore>, sessionId: string) {
   return store.createMatch({
     sessionId,
     partnerKind: "bot",
@@ -53,7 +52,7 @@ describe("MemoryStore sessions", () => {
     session.weekKey = "1999-W01";
     store.getOrCreateSession("s1", "GB");
     expect(session.weeklyPoints).toBe(0);
-    expect(session.weekKey).toBe(isoWeekKey());
+    expect(session.weekKey).toBe(storeMod.isoWeekKey());
   });
 });
 
@@ -199,7 +198,140 @@ describe("MemoryStore analytics", () => {
 
 describe("isoWeekKey", () => {
   it("returns an ISO week label", () => {
-    expect(isoWeekKey(new Date("2026-01-01T12:00:00Z"))).toMatch(/^\d{4}-W\d{2}$/);
-    expect(isoWeekKey(new Date("2026-12-16T12:00:00Z"))).toBe("2026-W51");
+    expect(storeMod.isoWeekKey(new Date("2026-01-01T12:00:00Z"))).toMatch(/^\d{4}-W\d{2}$/);
+    expect(storeMod.isoWeekKey(new Date("2026-12-16T12:00:00Z"))).toBe("2026-W51");
+  });
+});
+
+describe("MemoryStore human matchmaking queue", () => {
+  it("pairs a waiting human with the next person who joins", () => {
+    const store = makeStore();
+    const t0 = 1_000_000;
+    store.getOrCreateSession("a", "GB");
+    store.getOrCreateSession("b", "DE");
+
+    const first = store.joinQueue({ sessionId: "a", now: t0 });
+    expect(first.status).toBe("waiting");
+    if (first.status !== "waiting") return;
+    expect(first.waitMs).toBe(4_000);
+
+    const second = store.joinQueue({ sessionId: "b", now: t0 + 1_500 });
+    expect(second.status).toBe("matched");
+    if (second.status !== "matched") return;
+    expect(second.match.partnerKind).toBe("human");
+    expect(second.match.participants).toEqual(["a", "b"]);
+    expect(second.match.persona).toBeUndefined();
+    expect(second.match.endsAt - second.match.startedAt).toBe(ROUND_MS);
+
+    const polled = store.pollQueue({ ticket: first.ticket, sessionId: "a", now: t0 + 1_600 });
+    expect(polled.status).toBe("matched");
+    if (polled.status === "matched") expect(polled.match.id).toBe(second.match.id);
+
+    // The first waiter's ticket is one-shot.
+    expect(store.pollQueue({ ticket: first.ticket, sessionId: "a", now: t0 + 1_700 }).status).toBe("timeout");
+  });
+
+  it("times out a lone waiter and never pairs two expired tickets", () => {
+    const store = makeStore();
+    const t0 = 2_000_000;
+    const a = store.joinQueue({ sessionId: "a", now: t0 });
+    if (a.status !== "waiting") throw new Error("expected waiting");
+
+    expect(store.pollQueue({ ticket: a.ticket, sessionId: "a", now: t0 + 4_000 }).status).toBe("timeout");
+    const b = store.joinQueue({ sessionId: "b", now: t0 + 4_100 });
+    expect(b.status).toBe("waiting");
+  });
+
+  it("rejects polls and leaves from another session", () => {
+    const store = makeStore();
+    const a = store.joinQueue({ sessionId: "a", now: 3_000_000 });
+    if (a.status !== "waiting") throw new Error("expected waiting");
+    expect(store.pollQueue({ ticket: a.ticket, sessionId: "intruder", now: 3_000_100 }).status).toBe("timeout");
+    expect(store.leaveQueue(a.ticket, "intruder")).toBe(false);
+    expect(store.leaveQueue(a.ticket, "a")).toBe(true);
+    expect(store.pollQueue({ ticket: a.ticket, sessionId: "a", now: 3_000_200 }).status).toBe("timeout");
+  });
+
+  it("keeps only one waiting ticket per session and drops it on abandon", () => {
+    const store = makeStore();
+    const first = store.joinQueue({ sessionId: "a", now: 4_000_000 });
+    const second = store.joinQueue({ sessionId: "a", now: 4_000_200 });
+    if (first.status !== "waiting" || second.status !== "waiting") throw new Error("expected waiting");
+    expect(store.pollQueue({ ticket: first.ticket, sessionId: "a", now: 4_000_300 }).status).toBe("timeout");
+    expect(store.pollQueue({ ticket: second.ticket, sessionId: "a", now: 4_000_300 }).status).toBe("waiting");
+
+    store.abandonActiveMatches("a");
+    expect(store.pollQueue({ ticket: second.ticket, sessionId: "a", now: 4_000_400 }).status).toBe("timeout");
+  });
+});
+
+describe("MemoryStore human matches", () => {
+  function setup() {
+    const store = makeStore();
+    const now = Date.now();
+    const match = store.createHumanMatch({
+      sessionA: "a",
+      sessionB: "b",
+      country: "GB",
+      startedAt: now,
+      endsAt: now + ROUND_MS,
+    });
+    return { store, match, now };
+  }
+
+  it("maps messages into each viewer's own perspective", () => {
+    const { store, match, now } = setup();
+    store.addMessage(match.id, { side: "player", text: "hi where u from", senderId: "a", clientId: "c1", at: now + 100 });
+    store.addMessage(match.id, { side: "player", text: "london u", senderId: "b", clientId: "c2", at: now + 900 });
+    expect(storeMod.matchMessagesFor(match, "a").map((m) => [m.side, m.text])).toEqual([
+      ["player", "hi where u from"],
+      ["partner", "london u"],
+    ]);
+    expect(storeMod.matchMessagesFor(match, "b").map((m) => [m.side, m.text])).toEqual([
+      ["partner", "hi where u from"],
+      ["player", "london u"],
+    ]);
+    expect(storeMod.humanPartnerMessages(match, "a").map((m) => m.text)).toEqual(["london u"]);
+    expect(storeMod.isParticipant(match, "a")).toBe(true);
+    expect(storeMod.isParticipant(match, "c")).toBe(false);
+    expect(storeMod.otherParticipant(match, "a")).toBe("b");
+  });
+
+  it("tracks typing per participant", () => {
+    const { store, match, now } = setup();
+    store.setTyping(match.id, "b", now + 3_000);
+    expect(storeMod.partnerTyping(match, "a", now + 1_000)).toBe(true);
+    expect(storeMod.partnerTyping(match, "a", now + 4_000)).toBe(false);
+    expect(storeMod.partnerTyping(match, "b", now + 1_000)).toBe(false);
+  });
+
+  it("keeps votes and reveals per participant", () => {
+    const { store, match, now } = setup();
+    expect(storeMod.hasVoted(match, "a")).toBe(false);
+    match.humanVotes = { a: { guess: "human", confidence: 80, at: now + 10_000 } };
+    match.reveals = {
+      a: { matchId: match.id, truth: "human", tells: [], guess: "human", confidence: 80, correct: true, points: 80, streak: 1, streakMultiplier: 1, ratingBefore: 1000, ratingAfter: 1016, ratingDelta: 16, shareText: "x" },
+    };
+    expect(storeMod.hasVoted(match, "a")).toBe(true);
+    expect(storeMod.hasVoted(match, "b")).toBe(false);
+    expect(storeMod.matchReveal(match, "a")?.correct).toBe(true);
+    expect(storeMod.matchReveal(match, "b")).toBeNull();
+  });
+
+  it("marks the match abandoned for both players when one leaves", () => {
+    const { store, match, now } = setup();
+    store.abandonActiveMatches("a");
+    expect(storeMod.isAbandonedFor(match, "a")).toBe(true);
+    expect(storeMod.isAbandonedFor(match, "b")).toBe(true);
+    expect(match.abandonedBy).toEqual(["a"]);
+    expect(match.endsAt).toBeLessThanOrEqual(now + ROUND_MS);
+    expect(match.partnerKind).toBe("human");
+  });
+
+  it("does not abandon a human match the session already voted in", () => {
+    const { store, match, now } = setup();
+    match.humanVotes = { a: { guess: "human", confidence: 70, at: now + 5_000 } };
+    store.abandonActiveMatches("a");
+    expect(match.abandonedBy).toEqual([]);
   });
 });

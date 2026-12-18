@@ -3,14 +3,14 @@
 
   <h1>Human or AI</h1>
 
-  <p><strong>90 seconds. One anonymous stranger. One question: human, or AI?</strong></p>
+  <p><strong>60 seconds. One anonymous stranger. One question: human, or AI?</strong></p>
 
   <p>
     <img alt="Next.js 15.5" src="https://img.shields.io/badge/Next.js-15.5-242420?style=flat-square&logo=nextdotjs&logoColor=white" />
     <img alt="React 19" src="https://img.shields.io/badge/React-19-242420?style=flat-square&logo=react&logoColor=61DAFB" />
     <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-242420?style=flat-square&logo=tailwindcss&logoColor=38BDF8" />
     <img alt="TypeScript 5.9" src="https://img.shields.io/badge/TypeScript-5.9-242420?style=flat-square&logo=typescript&logoColor=3178C6" />
-    <img alt="Tests: 64 passing" src="https://img.shields.io/badge/tests-64_passing-D9EF9C?style=flat-square&labelColor=242420" />
+    <img alt="Tests: 89 passing" src="https://img.shields.io/badge/tests-89_passing-D9EF9C?style=flat-square&labelColor=242420" />
     <img alt="Status: pre-launch" src="https://img.shields.io/badge/status-pre--launch-B9B4F5?style=flat-square&labelColor=242420" />
   </p>
 </div>
@@ -18,17 +18,18 @@
 ---
 
 **Human or AI** is a browser party game for the AI era. You get matched into a private chat
-with an anonymous stranger for 90 seconds. Talk about anything — then bet on whether you were
+with an anonymous stranger for 60 seconds. Talk about anything — then bet on whether you were
 talking to a person or a machine, and how sure you are. The reveal shows what actually happened,
 which tells gave it away (or didn't), and how your instincts move your rating.
 
 No account. No download. Free to play. 18+.
 
-> **Status: pre-launch release candidate.** The single-player experience (you vs. an AI persona
-> controlled by the bot engine) is complete and verified against a production build. The launch
-> target is **https://humanorai.pages.dev**, but nothing has been deployed there yet and no
-> Cloudflare adapter is checked in — see [Deployment](#deployment). Human matchmaking is scaffolded
-> in `apps/ws` and not yet wired to the web client.
+> **Status: pre-launch release candidate.** Both game modes are complete and verified against a
+> production build: **you vs. an AI persona** powered by a real LLM (with a persona-aware
+> fallback when no model is configured), and **real human-vs-human matches** through the app's
+> HTTP matchmaking queue. The launch target is **https://humanorai.pages.dev**, but nothing has
+> been deployed there yet and no Cloudflare adapter is checked in — see
+> [Deployment](#deployment).
 
 ---
 
@@ -44,18 +45,24 @@ No account. No download. Free to play. 18+.
 | ![Mobile chat](docs/screenshots/08-conversation-mobile.png) | ![Dark reveal](docs/screenshots/31-reveal-dark.png) |
 | **Share card** — downloadable 1200×630 and 1080×1080 PNGs, generated in the browser | **Insights** — aggregate tells and persona stats from real rounds |
 | ![Share card](docs/screenshots/16-share-card-wide.png) | ![Insights](docs/screenshots/19-insights-desktop.png) |
+| **Human vs. human** — two real players, live messages and typing indicator | **Human reveal** — partner: human, zero-sum Elo between the two players |
+| ![Human chat](docs/screenshots/32-human-chat-a.png) | ![Human reveal](docs/screenshots/34-human-reveal-a.png) |
 
-More captures live in [`docs/screenshots/`](docs/screenshots) — 42 images covering the full journey
-on desktop, mobile, landscape, 320–1920 px widths, dark theme, empty states, and error pages.
+More captures live in [`docs/screenshots/`](docs/screenshots) — 45 images covering the full journey
+on desktop, mobile, landscape, 320–1920 px widths, dark theme, human-vs-human chat and reveal,
+empty states, and error pages.
 
 ---
 
 ## How a round works
 
-1. **Meet a stranger.** Press *Play*. You enter a 90-second chat with an anonymous partner. No
-   profile, no name, no photo.
-2. **Talk.** Send messages from the composer, tap a starter, or just watch. Your partner types,
-   pauses, makes typos, and occasionally double-texts.
+1. **Meet a stranger.** Press *Play*. You enter the 60-second matchmaking wait: if another
+   person presses *Play* at the same time, the two of you are paired and chat live. If nobody
+   joins within 4 seconds, you're matched with an AI partner. No profile, no name, no photo.
+2. **Talk.** Send messages from the composer, tap a starter, or just watch. A human replies
+   with a live typing indicator; an AI partner types, pauses, makes typos, and occasionally
+   double-texts. Real humans are real people — both sides can guess Human or AI, and both can
+   be right or wrong.
 3. **Decide.** When the timer ends — or you end the chat early — choose **Human** or **AI** and set
    your confidence from 50% to 100%.
 4. **Reveal.** A short choreographed reveal tells you the truth, the score, the persona behind the
@@ -69,15 +76,27 @@ ready-to-post PNG card.
 ## What's inside
 
 ### The game
-- **Full journey**: landing → matchmaking → 90-second chat → decision → reveal → share → replay.
-- **Bot mode** with seeded personas, consistent life facts, memory, and three difficulty tiers
-  that adapt to your recent accuracy.
+- **Full journey**: landing → matchmaking → 60-second chat → decision → reveal → share → replay.
+- **Real LLM partners**: every AI reply is generated by a real model (DeepSeek, OpenAI, OpenRouter,
+  Groq, any OpenAI-compatible endpoint, or a local Ollama model) from a per-persona prompt with
+  full conversation memory — so "where u from" gets a short, specific, in-persona answer
+  ("florida", "new south wales", "texas"), wording varies every time, and follow-ups remember
+  what you said. With no key, a persona-aware scripted fallback keeps the game playable.
+- **Human vs. human**: two players who press *Play* within 4 seconds are paired through the
+  app's HTTP matchmaking queue (`/api/match/queue`), exchange live messages with a typing
+  indicator, can refresh without losing the chat, and vote on each other (truth = human,
+  zero-sum Elo between the two players).
+- **Bot personas** with seeded life facts (including region/city), memory, and three difficulty
+  tiers that adapt to your recent accuracy.
 - **Humanizer**: caps length, strips markdown, applies personas' casing/punctuation habits, slang,
   typos, occasional `*corrections`, emoji, and double-texts.
 - **Typing latency**: reading time, thinking time, WPM, pauses, deleted/retyped messages, and rare
-  distractions — no instant walls of text.
+  distractions — with real model latency subtracted so waits stay natural.
 - **In-character resilience**: prompt injection, identity probes, coding/math requests, and spam
   get answered in character without breaking the illusion.
+- **Motion with care**: springy message bubbles, matching radar/sweep animation, staggered
+  reveals, confetti burst, guess-card springs, urgent timer pulse, and a typing indicator —
+  all disabled or shortened under `prefers-reduced-motion`.
 - **Server-authoritative timing and scoring.** The browser never sees the partner's identity,
   persona, difficulty, or provider before the vote.
 
@@ -155,7 +174,7 @@ human-or-ai/
 │   │   │   ├── insights/         # aggregate stats
 │   │   │   ├── terms/            # terms & safety
 │   │   │   ├── manifest.ts, robots.ts, sitemap.ts
-│   │   │   └── api/              # game, state, leaderboard, analytics, report
+│   │   │   └── api/              # game, match queue, typing, leaderboard, analytics, report
 │   │   ├── components/
 │   │   │   ├── brand/            # Logo, Characters, HeroScene
 │   │   │   ├── game/             # chat, guess, reveal, share cards, errors
@@ -163,8 +182,8 @@ human-or-ai/
 │   │   │   ├── ui/               # Button, SpeechBubble, States
 │   │   │   └── ThemeProvider, AgeGate, ExampleChat, LeaderboardTabs
 │   │   ├── lib/                  # game state machine, store, engine, safety, share
-│   │   └── tests/                # 32 Vitest tests for web-layer logic
-│   └── ws/                       # WebSocket relay for future human-vs-human (not wired)
+│   │   └── tests/                # 41 Vitest tests for web-layer logic
+│   └── ws/                       # Optional WebSocket relay scaffold (not used by the web client)
 ├── packages/
 │   ├── shared/                   # types, scoring, Elo, WS protocol
 │   ├── bot-engine/               # persona, prompt, humanizer, latency, providers
@@ -201,9 +220,11 @@ cp .env.example apps/web/.env.local
 pnpm dev          # http://localhost:3000
 ```
 
-That's it. With no API key the bot engine falls back to a deterministic canned provider, so
-every round works offline. To play against a real LLM, set `DEEPSEEK_API_KEY` in
-`apps/web/.env.local` (or point `LLM_PROVIDER=ollama` at a local model).
+That's it. With no API key the bot engine uses a persona-aware scripted fallback, so every
+round works offline. To play against a real LLM, set any supported provider key in
+`apps/web/.env.local` (for example `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`,
+`OPENROUTER_API_KEY`, or `GROQ_API_KEY`), or point `LLM_PROVIDER=ollama` at a local model
+such as `OLLAMA_MODEL=qwen2.5:3b`.
 
 Production build:
 
@@ -231,18 +252,20 @@ imported into client components.
 
 | Variable | Default | Used by | Purpose |
 | --- | --- | --- | --- |
-| `LLM_PROVIDER` | `deepseek` if `DEEPSEEK_API_KEY` is set, else `canned` | web | `deepseek` \| `ollama` \| `canned` |
-| `DEEPSEEK_API_KEY` | — | web (server) | DeepSeek key; absent means canned replies |
-| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com` | web | OpenAI-compatible endpoint |
-| `DEEPSEEK_MODEL` | `deepseek-chat` | web | Model id |
-| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | `http://localhost:11434` / `llama3.1` | web | Local model provider |
+| `LLM_PROVIDER` | auto-detected from keys, else `canned` | web | `deepseek` \| `openai` \| `openrouter` \| `groq` \| `openai-compatible` \| `ollama` \| `canned` |
+| `DEEPSEEK_API_KEY` / `DEEPSEEK_BASE_URL` / `DEEPSEEK_MODEL` | — / `https://api.deepseek.com` / `deepseek-chat` | web (server) | DeepSeek provider |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL` | — / `gpt-4o-mini` / OpenAI default | web (server) | OpenAI or any OpenAI-style endpoint |
+| `OPENROUTER_API_KEY` / `OPENROUTER_MODEL` | — / `openai/gpt-4o-mini` | web (server) | OpenRouter |
+| `GROQ_API_KEY` / `GROQ_MODEL` | — / `llama-3.3-70b-versatile` | web (server) | Groq |
+| `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | — | web (server) | Generic OpenAI-compatible endpoint (Together, LM Studio, vLLM, custom…) |
+| `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | `http://localhost:11434` / `llama3.1` | web (server) | Local model provider (`LLM_PROVIDER=ollama`) |
 | `LLM_TIMEOUT_MS` / `LLM_MAX_TOKENS` | `8000` / `140` | web | Per-reply guardrails |
 | `DAILY_TOKEN_BUDGET` | `2000000` | web | Global daily token cap |
 | `DAILY_TOKEN_BUDGET_PER_IP` | `200000` | web | Per-IP daily token cap |
 | `NEXT_PUBLIC_APP_URL` | `https://humanorai.pages.dev` (code default; `.env.example` sets `http://localhost:3000`) | web | Canonical origin for metadata, sitemap, share links |
 | `ADMIN_TOKEN` | — | web | If set, gates `GET /api/analytics?token=…` |
 | `SEED_DEMO` | `false` in production unless set | web | When `true` (or non-production unset), seeds demo leaderboard rows. `.env.example` copies `true` for local dev — set it to `false` in production |
-| `NEXT_PUBLIC_WS_URL` / `WS_PORT` | `ws://localhost:8787` / `8787` | ws | Future relay; unused by the web client |
+| `NEXT_PUBLIC_WS_URL` / `WS_PORT` | `ws://localhost:8787` / `8787` | ws | Optional relay scaffold; unused by the web client (which uses `/api/match/queue`) |
 | `DATABASE_URL` / `REDIS_URL` | local compose values | db scripts | Reserved; not wired into the web routes |
 
 > **Production note:** `SEED_DEMO` defaults to on when `NODE_ENV` is not `production` and off in
@@ -259,7 +282,7 @@ imported into client components.
 | `pnpm dev` | Start the Next.js dev server on `:3000` |
 | `pnpm build` | Production build of `apps/web` |
 | `pnpm start` | Serve the production build |
-| `pnpm dev:ws` | Optional WebSocket relay on `:8787` (scaffold) |
+| `pnpm dev:ws` | Optional standalone WebSocket relay on `:8787` (scaffold; not used by web) |
 | `pnpm test` | Run all workspace unit tests (Vitest) |
 | `pnpm typecheck` | Type-check all workspaces |
 | `pnpm test:e2e` | Playwright verification + screenshot suite against `BASE_URL` (default `http://localhost:3000`) |
@@ -281,22 +304,24 @@ screenshots; `HARNESS_DEBUG=1` prints browser console/network errors as they hap
 
 ## Tests & verification
 
-### Unit tests — 64 passing
+### Unit tests — 89 passing
 
 ```
-packages/shared      7 tests    scoring, streak multiplier, Elo zero-sum, difficulty
-packages/bot-engine 25 tests    persona determinism, humanizer, latency, adversarial, engine
-apps/web            32 tests    safety filter, geo headers, share text, store/analytics
+packages/shared      8 tests    scoring, streak multiplier, Elo zero-sum, difficulty, round constants
+packages/bot-engine 40 tests    persona determinism, humanizer, latency, adversarial, engine,
+                                persona-aware fallback, OpenAI-compatible provider, prompt
+apps/web            41 tests    safety filter, geo headers, share text, store/analytics,
+                                human queue, human match helpers
 ```
 
 `apps/web` tests use Vitest with the `@` alias pointed at `apps/web/` and avoid server-only
 modules (`next/headers`) so they run without a Next.js runtime.
 
-### Browser verification — 96/96 checks
+### Browser verification — 108/108 checks
 
 [`scripts/shots.mjs`](scripts/shots.mjs) drives the real production build over HTTP in headless
 Google Chrome — nothing is mocked. The last run (2026-12-17, against `next start` on port 3001)
-passed **96/96 checks in 133s** and wrote [`docs/verification-report.json`](docs/verification-report.json).
+passed **108/108 checks in 169s** and wrote [`docs/verification-report.json`](docs/verification-report.json).
 
 What it covers:
 
@@ -314,9 +339,15 @@ What it covers:
   768, 1024, 1440, and 1920 px wide — no horizontal overflow — plus a 844×390 landscape chat.
 - **Dark theme & reduced motion**: dark game flow, reveal choreography skipped under
   `prefers-reduced-motion`, theme toggle persistence, 18+ age gate.
-- **API contract**: no persona/difficulty leak in start, message, or state responses; validation
-  errors for empty/malformed messages, bad guesses, double votes, post-vote messages; idempotent
-  `clientId`; server-side scoring; cross-session isolation; report endpoint.
+- **API contract**: no persona/difficulty leak in start, message, or state responses; the round is
+  exactly 60 000 ms; validation errors for empty/malformed messages, bad guesses, double votes,
+  post-vote messages; idempotent `clientId`; server-side scoring; cross-session isolation; report
+  endpoint.
+- **Human vs. human**: two separate browser contexts press *Play* together and are paired into
+  the same live match in under a second; both see a 60-second timer, no scripted opening line,
+  and a confidential state response; messages cross in both directions on the right side; the
+  typing indicator shows; one player refreshes and resumes the same chat with its log; both end
+  the chat and correctly reveal `partner: human` / "A real person."
 
 The 9 console/network entries in the report are the expected 4xx responses from those negative
 API tests and the deliberate 404-page visit — not failures.
@@ -335,69 +366,82 @@ flowchart LR
   end
 
   subgraph Web["apps/web — Next.js App Router"]
-    API["Route handlers<br/>/api/game/* · /api/leaderboard · /api/report · /api/analytics"]
+    API["Route handlers<br/>/api/game/* · /api/match/queue · /api/leaderboard · /api/report · /api/analytics"]
     ENGINE["Bot engine<br/>persona · prompt · humanizer · latency · memory"]
-    STORE[("Match store<br/>in-memory today")]
+    STORE[("Shared store<br/>sessions · matches · human queue (in-memory today)")]
   end
 
   subgraph Providers["LLM provider interface — server only"]
-    DS["DeepSeek"]
-    OL["Ollama"]
-    CN["Canned fallback"]
+    DS["DeepSeek / OpenAI / OpenRouter /<br/>Groq / OpenAI-compatible"]
+    OL["Ollama (local)"]
+    CN["Persona-aware fallback"]
   end
 
-  subgraph Future["apps/ws — scaffolded, not wired"]
-    WS["WebSocket matchmaking relay<br/>queue · relay · timers · votes"]
-  end
+  WS["apps/ws — optional WebSocket relay scaffold (not used)"]
 
-  UI -->|"HTTP (same origin)"| API
-  UI -.-x|"not connected yet"| WS
+  UI -->|"HTTP (same origin) + polling"| API
   API --> ENGINE
   ENGINE --> DS & OL & CN
   API --> STORE
+  UI -.-x|"not connected"| WS
 ```
 
 ### Request flow
 
-1. `POST /api/game/start` → rate-limit check, picks an adaptive difficulty, creates a seeded
-   persona and a 90-second match, generates a scripted opening line, and returns the match id,
+1. `POST /api/match/queue` → rate-limit check, leaves any queue/active match for this session,
+   joins the human queue. If another human is waiting, pairs both immediately and returns the
+   match (`status: "matched"`, `opening: []`, 60-second timestamps); otherwise returns a ticket
+   and `waitMs: 4000`. `GET /api/match/queue?ticket=…` polls for a pairing; after 4 seconds the
+   client falls back to `POST /api/game/start`.
+2. `POST /api/game/start` → rate-limit check, picks an adaptive difficulty, creates a seeded
+   persona and a 60-second match, generates a scripted opening line, and returns the match id,
    timestamps, rating, streak, and opening messages. No persona details are returned.
-2. `POST /api/game/[id]/message` → ownership check, timeout check, `clientId` idempotency cache,
-   safety filter, link stripping, token budget, LLM completion, humanizer and latency plan.
-   Returns `{ messages: [{ text, latency }], timeLeftMs }`.
-3. `POST /api/game/[id]/vote` → validates guess/confidence, computes correctness, points, Elo
-   delta, streak, tells, and accuracy; stores the reveal; returns the full `RevealPayload` and
-   updates the leaderboard/insights aggregates.
-4. `GET /api/game/[id]/state` → lets a reload resume an in-progress round or re-render a reveal
-   without leaking hidden information.
-5. `GET /api/leaderboard?scope=global|weekly|country` → ranked anonymous entries plus the
+3. `POST /api/game/[id]/message` → ownership check, timeout check, `clientId` idempotency,
+   safety filter, link stripping. **Human match:** publishes the message to the shared log
+   (delivered to the other player by their 600 ms state poll). **Bot match:** token budget, LLM
+   completion with persona prompt + memory, humanizer, duplicate guard, latency plan with model
+   time compensated. Returns `{ messages, timeLeftMs }`.
+4. `POST /api/game/[id]/typing` → signals "still typing" to the other human (3.2 s TTL, rate-limited).
+5. `POST /api/game/[id]/vote` → validates guess/confidence, computes correctness, points, streak,
+   tells, and accuracy. Bot matches: Elo vs. the persona profile. Human matches: Elo is zero-sum
+   against the other player's session, and each player gets their own reveal. Returns the full
+   `RevealPayload` and updates leaderboard/insight aggregates.
+6. `GET /api/game/[id]/state` → lets a reload resume an in-progress round (or a live human chat,
+   including partner typing state) or re-render a reveal without leaking hidden information;
+   messages are mapped into the viewer's own perspective.
+7. `GET /api/leaderboard?scope=global|weekly|country` → ranked anonymous entries plus the
    caller's own row.
-6. `GET /api/analytics` → aggregate insights (optionally gated by `ADMIN_TOKEN`).
+8. `GET /api/analytics` → aggregate insights (optionally gated by `ADMIN_TOKEN`).
 
 ### Bot engine highlights
 
 `@hoa/bot-engine` is provider-agnostic and runs only on the server:
 
 - **Persona generator** (`src/persona.ts`): archetype (including dull `low-effort` and `guarded`
-  people), age, country, job, hobbies, mood, texting style, WPM, typo rate, slang, and 3–5
-  consistent facts. Same seed ⇒ same persona.
-- **Prompt** (`src/prompt.ts`): persona + facts + memory + strict texting rules, plus in-character
-  guidance when a player probes for AI.
+  people), age, country, region, city, job, hobbies, mood, texting style, WPM, typo rate, slang,
+  and 3–5 consistent facts. Same seed ⇒ same persona.
+- **Prompt** (`src/prompt.ts`): persona + region/city + facts + memory + strict texting rules
+  (short, answer the actual question, answer "where u from" with the region/city, vary wording,
+  never sound like an assistant), plus in-character guidance when a player probes for AI.
+- **Conversation memory** (`src/memory.ts`): facts, last 10 lines in the prompt transcript, and
+  the last 20 turns replayed as real chat messages so follow-ups stay contextual.
 - **Humanizer** (`src/humanizer.ts`): strips markdown/lists/code, caps words, applies style and
   slang, injects typos/corrections, emoji at the persona's rate, and splits double-texts. Any AI
   self-reference is replaced with an in-character fallback.
 - **Latency** (`src/latency.ts`): reading + thinking + chars/WPM with jitter, typing start/stop
-  segments, pauses, retyping, and rare distractions. Easy personas are quick and smooth; hard
-  ones pause, distract, and retype.
-- **Memory** (`src/memory.ts`): facts and conversation history are replayed into each prompt so
-  the persona stays consistent.
+  segments, pauses, retyping, and rare distractions. Model call time is subtracted from the
+  client's typing plan so slow models still feel natural.
+- **Persona-aware fallback** (`src/fallback.ts`): when no model is configured, the model fails,
+  or it repeats itself, replies still use the persona's region, job, name, pets, food, hobbies,
+  and opinions, with varied phrasing and no verbatim repeats.
 - **Adversarial handling** (`src/adversarial.ts`): detects instruction injection, identity
   probes, math, code, spam, and non-English; responds in character, never confesses, and records
   only the category for insights.
 - **Difficulty** (`src/difficulty.ts`): `easy` for struggling players, `hard` for sustained
   accuracy, `medium` by default, aiming for a 55–65% crowd accuracy band.
-- **Providers** (`src/providers/`): `LlmProvider` interface with DeepSeek, Ollama, deterministic
-  canned fallback, request caching, and timeout fallback. See [`docs/bot-engine.md`](docs/bot-engine.md).
+- **Providers** (`src/providers/`): `LlmProvider` interface with a generic OpenAI-compatible
+  client (OpenAI, OpenRouter, Groq, Together, LM Studio…), DeepSeek, Ollama, deterministic
+  canned, request caching, and timeout fallback. See [`docs/bot-engine.md`](docs/bot-engine.md).
 
 ### Scoring
 
@@ -423,9 +467,10 @@ The app is a standard Next.js server build (`pnpm build` → `pnpm start`) and w
 Full launch notes, Cloudflare options, and a pre-launch checklist are in
 [`docs/deployment.md`](docs/deployment.md). The short version:
 
-- **Node host today:** deploy the Next.js build with `DEEPSEEK_API_KEY` and
-  `NEXT_PUBLIC_APP_URL` set. Run a single instance until the store is durable — the current
-  in-memory store resets on restart and is not shared across instances.
+- **Node host today:** deploy the Next.js build with a provider key (e.g. `DEEPSEEK_API_KEY`)
+  and `NEXT_PUBLIC_APP_URL` set. Run a single instance until the store is durable — the current
+  in-memory store resets on restart, is not shared across instances, and human pairings only
+  work when both players reach the same instance.
 - **Cloudflare Pages/Workers:** the repo has **no** Cloudflare adapter or `wrangler` config.
   Dynamic route handlers mean it cannot be a static Pages upload. Use
   `@opennextjs/cloudflare` (Workers) or `@cloudflare/next-on-pages` (Pages, Edge runtime — not
@@ -438,16 +483,20 @@ No production deployment was performed as part of this work.
 
 ## Known limitations
 
-- **In-memory store.** Sessions, matches, votes, leaderboards, weekly points, and rate-limit
-  buckets live in process memory (`apps/web/lib/store.ts`, `apps/web/lib/limits.ts`). Restarting
-  clears them; multiple instances do not share state. The Postgres schema and Redis helpers in
-  `packages/db` are scaffolded but not wired into the route handlers.
-- **Single-player only in the UI.** In the current web flow every partner is an AI persona.
-  The `apps/ws` relay can pair humans but the web client does not connect to it.
-- **Canned fallback without a key.** Without `DEEPSEEK_API_KEY` (or Ollama), replies come from
-  the deterministic canned provider, so persona conversations are short and repetitive.
+- **In-memory store.** Sessions, matches, votes, leaderboards, weekly points, the human queue,
+  and rate-limit buckets live in process memory (`apps/web/lib/store.ts`, `apps/web/lib/limits.ts`).
+  Restarting clears them; multiple instances do not share state. The Postgres schema and Redis
+  helpers in `packages/db` are scaffolded but not wired into the route handlers.
+- **Human matching is in-process.** Two waiting humans are paired only if they join on the same
+  instance. Live human messages arrive by 600 ms polling of the state endpoint (with typing
+  indicators), not a push socket; a durable shared queue plus push transport would need Redis or
+  the `apps/ws` relay.
+- **Model quality depends on the configured provider.** With no key (or if the model errors or
+  repeats itself), replies fall back to a persona-aware scripted engine — varied and specific,
+  but less free-form than a real LLM.
 - **Moderation is minimal.** A short word blocklist, link stripping, reporting, and rate limits.
-  A public launch should add a real moderation service and human review of reports.
+  A public launch should add a real moderation service and human review of reports. This matters
+  more now that two real people can talk to each other.
 - **No durable log deletion job in the HTTP path.** The 30-day retention claim in the terms
   corresponds to the reference schema/job (`pnpm db:retention`), not to the in-memory store.
 - **Cloudflare is unverified.** No adapter, no deploy, no edge-runtime audit.
@@ -464,8 +513,9 @@ No production deployment was performed as part of this work.
 ## Roadmap
 
 - [ ] Durable store adapter (Redis/Postgres or Cloudflare Durable Objects + KV) for sessions,
-      matches, leaderboards, and rate limits.
-- [ ] Wire the web client to `apps/ws` for real human-vs-human matchmaking, with bot fallback.
+      matches, leaderboards, the human queue, and rate limits.
+- [x] Real human-vs-human matchmaking in the web app with a 4-second bot fallback.
+- [ ] Push transport (WebSocket relay or SSE) and region/language matching for human pairs.
 - [ ] Cloudflare deployment config, staging deploy, and real-device/Lighthouse passes.
 - [ ] Light moderation integration and a reviewed report queue.
 - [ ] Quick mode (pick-a-reply) as a faster secondary mode.
@@ -485,7 +535,7 @@ See [`docs/phases.md`](docs/phases.md) for detail.
   checklist.
 - [`docs/phases.md`](docs/phases.md) — what is done, scaffolded, and planned.
 - [`docs/verification-report.json`](docs/verification-report.json) — latest browser verification
-  output (96 checks, expected 4xx diagnostics).
+  output (108 checks, expected 4xx diagnostics).
 
 ---
 

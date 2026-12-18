@@ -19,38 +19,53 @@
 
 - [x] Next.js 15 App Router + React 19 + TypeScript + Tailwind CSS v4
 - [x] Seeded persona generation, including dull/low-effort and guarded people
-- [x] DeepSeek + Ollama + canned providers behind one interface (server only)
+- [x] Real LLM replies via DeepSeek, OpenAI, OpenRouter, Groq, any OpenAI-compatible endpoint,
+      or Ollama — with a persona-aware fallback when no key is set or the model fails
 - [x] Humanizer: typos, style, slang, emoji, splits, length caps, AI-leak guard
-- [x] Latency/typing plan with pauses, retyping, and distraction
-- [x] Conversation memory and in-character adversarial handling
+- [x] Latency/typing plan with pauses, retyping, and distraction; model latency compensated
+- [x] Conversation memory (10-line prompt transcript + 20 chat turns) and in-character
+      adversarial handling
 - [x] Difficulty tiers from recent accuracy
-- [x] 90-second round, vote + confidence slider, reveal with tells
+- [x] 60-second round, vote + confidence slider, reveal with tells
 - [x] Scoring, streak multiplier, Elo vs persona profile
 - [x] Resume-safe rounds (`GET /api/game/[id]/state`), idempotent sends (`clientId`),
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 64 unit tests (shared 7, bot-engine 25, web 32)
-- [x] Playwright verification suite: 96 checks against a production build
+- [x] 89 unit tests (shared 8, bot-engine 40, web 41)
+- [x] Playwright verification suite: 108 checks against a production build
 
-## (b) Human matchmaking — scaffolded
+## (b) Human matchmaking — live in the web app
 
-`apps/ws` is a working relay, but the web client still talks only to the HTTP single-player API.
+Two real people who press *Play* within the 4-second wait window are paired over the web
+app's HTTP matchmaking queue (`/api/match/queue`), chat live with typing indicators, and
+vote on each other. A lone waiter falls back to an AI partner after 4 seconds — the client
+cannot tell whether a human would have come.
 
-- [x] WebSocket protocol in `@hoa/shared`
-- [x] In-memory queue, immediate pairing of two waiting humans
-- [x] 5-second fallback to a bot match (same wire shape, persona never exposed)
-- [x] Chat relay, typing relay, 90-second timer, votes, reveal
-- [x] Bot replies in the relay via the same engine
-- [ ] Wire the web client to the relay
-- [ ] Durable queue for multiple instances (`@hoa/db` Redis helpers exist)
-- [ ] Persist matches/messages/votes from the relay
-- [ ] Reconnect handling and session auth for the relay
-- [ ] Queue policy that guarantees a waiting human is never stranded
+- [x] HTTP queue in the Next.js app: `POST /api/match/queue` (join/leave),
+      `GET /api/match/queue?ticket=…` (poll); 4-second wait (`HUMAN_WAIT_MS`) before bot fallback
+- [x] Shared human `MatchState` (`participants`, per-session `humanVotes` / `reveals`,
+      `abandonedBy`, `typing`), messages mapped per viewer (`player` = you, `partner` = them)
+- [x] Live message delivery via shared log + 600 ms state polling, with typing indicator
+      (`POST /api/game/[id]/typing`, 3.2 s TTL, throttled client pings)
+- [x] Idempotent human sends by `clientId`; resume after refresh restores live flag, log, typing
+- [x] Human votes: truth is `human`, zero-sum Elo against the other player's session,
+      per-session reveal, tells derived from the other person's real messages
+- [x] Leaving mid-match abandons it for both players (unless the leaver already voted)
+- [x] Same 60-second timer, UI, scoring, and reveal for human and AI partners
+- [x] Playwright check: two browser contexts pair into the same match, exchange messages,
+      see typing, resume after refresh, and both see `partner: human`
+- [ ] Durable queue + store for multiple instances (`@hoa/db` Redis helpers exist)
+- [ ] Move the live channel from polling to the `apps/ws` relay or SSE for lower latency
+- [ ] Region/language matching for human pairs
+
+`apps/ws` remains an optional standalone WebSocket relay scaffold with the same protocol
+(`@hoa/shared`), 60-second rounds, and 4-second bot fallback; the web client does not connect
+to it.
 
 ## (c) Leaderboards, insights, share cards — done in-app
 
-- [x] Elo per player and per persona profile
+- [x] Elo per player and per persona profile (and player-vs-player for human matches)
 - [x] Global / weekly / country tabs, ISO-week reset in memory, honest empty state
 - [x] Share text, X intent, native share, and downloadable PNG cards
 - [x] Aggregate Insights page (accuracy, difficulty, personas, tells, adversarial probes)
