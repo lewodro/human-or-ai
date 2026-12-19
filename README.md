@@ -1,5 +1,4 @@
 <div align="center">
-  <img src="apps/web/public/og.png" alt="Human or AI — Can you tell who's real?" width="820" />
 
   <h1>Human or AI</h1>
 
