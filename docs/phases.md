@@ -32,8 +32,8 @@
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 101 unit tests (shared 8, bot-engine 52, web 41)
-- [x] Playwright verification suite: 108 checks against a production build
+- [x] 113 unit tests (shared 8, bot-engine 52, web 53)
+- [x] Playwright verification suite: 128 checks against a production build
 
 ## (b) Human matchmaking — live in the web app
 
@@ -68,6 +68,11 @@ to it.
 - [x] Elo per player and per persona profile (and player-vs-player for human matches)
 - [x] Global / weekly / country tabs, ISO-week reset in memory, honest empty state
 - [x] Share text, X intent, native share, and downloadable PNG cards
+- [x] Stateless shareable result links (`/r?…`, no DB lookup), dynamic 1200×630 OG cards
+      (`/api/og`), transcript-backed X copy (hook + partner quote + score + CTA, separate
+      `text`/`url` params), and challenge landing (`/play?ref=share`)
+- [ ] Friend rematch (both players opt in after a human reveal) and live social-proof stats
+      on the landing page
 - [x] Aggregate Insights page (accuracy, difficulty, personas, tells, adversarial probes)
 - [x] Remove demo seeding in production (`SEED_DEMO=false`); demo rows exist only in dev
 - [ ] Durable leaderboard storage (Redis sorted sets or Postgres)

@@ -1,6 +1,6 @@
 {
   "base": "http://localhost:3001",
-  "at": "2026-12-18T23:36:58.366Z",
+  "at": "2026-12-20T15:29:46.220Z",
   "checks": [
     {
       "name": "landing headline present",
@@ -55,7 +55,7 @@
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_383735…"
+      "detail": "match m_2bfa1c…"
     },
     {
       "name": "confidence slider accepts 90%",
@@ -83,14 +83,29 @@
       "detail": "human-or-ai-square.png, human-or-ai-wide.png"
     },
     {
-      "name": "copy text puts result + url on clipboard",
+      "name": "copy text puts hook + share link on clipboard",
       "ok": true,
-      "detail": "I was 90% sure I was talking to an AI. / It was AI. / Can you tell the difference? / https://humanorai.pages.dev"
+      "detail": "I was 90% sure it was AI. Called it. / Their last message: \"no clue honestly\" / +90 pts · rating +16 / Can you tell who's real? 60 seconds, one stranger. / http://localhost:3001/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100&pl=no+clue+honestly&yl=what%27s+something+weird+that+happened+to+you+recently%3F"
     },
     {
-      "name": "X intent link encodes result",
+      "name": "copy link copies the absolute share page url",
       "ok": true,
-      "detail": ""
+      "detail": "http://localhost:3001/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100&pl=no+clue+honestly&yl=what%27s"
+    },
+    {
+      "name": "X intent carries text + result url separately so the card unfurls",
+      "ok": true,
+      "detail": "http://localhost:3001/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100&pl=no+clue+honestly&y"
+    },
+    {
+      "name": "share card links to its result page",
+      "ok": true,
+      "detail": "/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100&pl=no+clue+honestly&yl=what%27s+something+weird+that+happened+to+you+recently%3F"
+    },
+    {
+      "name": "live share link renders the same result",
+      "ok": true,
+      "detail": "A ROUND OF HUMAN OR AI · 60 SECONDS |  | CALLED IT | someone just played a round"
     },
     {
       "name": "reveal survives a page refresh",
@@ -100,7 +115,7 @@
     {
       "name": "conversation resumes after refresh",
       "ok": true,
-      "detail": "m_3c049d…"
+      "detail": "m_92c6bf…"
     },
     {
       "name": "no guess is preselected",
@@ -130,7 +145,7 @@
     {
       "name": "mobile chat fits viewport without page overflow",
       "ok": true,
-      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":57.1875,\"scrollW\":390,\"innerW\":390}"
+      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":57.390625,\"scrollW\":390,\"innerW\":390}"
     },
     {
       "name": "mobile send button is at least 44px",
@@ -150,7 +165,7 @@
     {
       "name": "reveal mobile has no horizontal overflow",
       "ok": true,
-      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.reveal-burst.absolute.inset-0\",\"span.reveal-burst.reveal-burst-delay.absolute\",\"div.marquee-track.flex.w-max\"]}"
+      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.absolute.left-1/2.top-1/2\",\"span.reveal-burst.absolute.inset-0\",\"span.reveal-burst.reveal-burst-delay.absolute\",\"div.pointer-events-none.absolute.-right-16\"]}"
     },
     {
       "name": "leaderboard ranks real sessions after rounds were played",
@@ -171,6 +186,91 @@
       "name": "insights pluralises sample size correctly",
       "ok": true,
       "detail": "finished votes"
+    },
+    {
+      "name": "share page has result-specific title",
+      "ok": true,
+      "detail": "200 I was 90% sure it was human. It was AI. · Human or AI"
+    },
+    {
+      "name": "share page exposes a summary_large_image card with dynamic image",
+      "ok": true,
+      "detail": "summary_large_image https://humanorai.pages.dev/api/og?t=ai&amp;g=human&amp;c=90&amp;p=-64&amp;d=-21&amp;a=42&amp;pl"
+    },
+    {
+      "name": "share page description leads with the partner quote",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "dynamic OG image is a real PNG",
+      "ok": true,
+      "detail": "200 154846b"
+    },
+    {
+      "name": "dynamic OG image renders the called-it variant",
+      "ok": true,
+      "detail": "200 166144b"
+    },
+    {
+      "name": "generic OG image route works without params",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "share page tells the whole round story",
+      "ok": true,
+      "detail": "A ROUND OF HUMAN OR AI · 60 SECONDS |  | GOT FOOLED | someone just played a round |  | I was 90% sure it was human."
+    },
+    {
+      "name": "share page shows round stats",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "share page CTA points to the challenge entry",
+      "ok": true,
+      "detail": "/play?ref=share"
+    },
+    {
+      "name": "share page desktop has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":1440,\"innerWidth\":1440,\"offenders\":[\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\"]}"
+    },
+    {
+      "name": "challenge link opens the challenge-flavored play screen",
+      "ok": true,
+      "detail": "? | Someone thinks | you can't tell."
+    },
+    {
+      "name": "challenge button starts a round",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "share page mobile has no horizontal overflow",
+      "ok": true,
+      "detail": "{\"scrollWidth\":390,\"innerWidth\":390,\"offenders\":[\"div.pointer-events-none.absolute.-right-24\",\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\"]}"
+    },
+    {
+      "name": "share page renders the called-it variant in dark mode",
+      "ok": true,
+      "detail": "A ROUND OF HUMAN OR AI · 60 SECONDS |  | CALLED IT | someone just played a round | "
+    },
+    {
+      "name": "invalid share link falls back to a generic challenge",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "invalid share link still returns 200 + card metadata",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "empty share link renders the fallback, not an error",
+      "ok": true,
+      "detail": ""
     },
     {
       "name": "/ @ 320px no horizontal overflow",
@@ -380,7 +480,7 @@
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_eba611…"
+      "detail": "match m_9134ca…"
     },
     {
       "name": "confidence slider accepts 80%",
@@ -395,7 +495,7 @@
     {
       "name": "reduced motion: reveal is immediate and skips locked stage",
       "ok": true,
-      "detail": "25ms"
+      "detail": "44ms"
     },
     {
       "name": "reduced motion: decorative animation is suppressed",
@@ -490,7 +590,7 @@
     {
       "name": "two humans are paired into the same live match quickly",
       "ok": true,
-      "detail": "m_887821… in 872ms"
+      "detail": "m_b03f3e… in 932ms"
     },
     {
       "name": "both clients know they are in a live human match",
@@ -505,7 +605,7 @@
     {
       "name": "human state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_887821…"
+      "detail": "match m_b03f3e…"
     },
     {
       "name": "human match starts with no scripted partner line",
@@ -556,13 +656,13 @@
   ],
   "failedRequests": [
     "404 http://localhost:3001/this-page-does-not-exist",
-    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/message",
-    "400 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/message",
-    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
-    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
-    "422 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
-    "409 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/vote",
-    "409 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/message",
-    "404 http://localhost:3001/api/game/m_d53e60f2-762a-4b14-9763-44208d219dec/state"
+    "422 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/message",
+    "400 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/message",
+    "422 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/vote",
+    "422 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/vote",
+    "422 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/vote",
+    "409 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/vote",
+    "409 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/message",
+    "404 http://localhost:3001/api/game/m_79188dd7-59b0-4965-96b5-eca626084707/state"
   ]
 }

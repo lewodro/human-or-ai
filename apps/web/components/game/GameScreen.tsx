@@ -10,7 +10,7 @@ import { IdleState } from "./IdleState";
 import { MatchmakingState } from "./MatchmakingState";
 import { RevealScreen } from "./RevealScreen";
 
-export function GameScreen() {
+export function GameScreen({ challenge = false }: { challenge?: boolean }) {
   const game = useGame();
   const reduce = useReducedMotion();
   // "submitting" keeps the guess screen mounted so the button can show its pending label.
@@ -49,7 +49,7 @@ export function GameScreen() {
           exit={reduce ? undefined : { opacity: 0, y: -10, scale: 0.995 }}
           transition={{ duration: reduce ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
         >
-          {phase === "idle" && <IdleState game={game} />}
+          {phase === "idle" && <IdleState game={game} challenge={challenge} />}
           {phase === "searching" && <MatchmakingState onCancel={game.cancel} />}
           {phase === "conversation" && <ConversationView game={game} />}
           {phase === "guessing" && <GuessScreen game={game} />}

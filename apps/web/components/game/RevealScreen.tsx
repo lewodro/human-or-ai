@@ -4,6 +4,7 @@ import { ArrowRight, RotateCcw } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { GameApi } from "@/lib/game/types";
 import { shareResult } from "@/lib/share-client";
+import { sharedFromReveal } from "@/lib/viral";
 import { Button } from "@/components/ui/Button";
 import { IdentityReveal } from "./IdentityReveal";
 import { ResultSummary } from "./ResultSummary";
@@ -17,6 +18,14 @@ export function RevealScreen({ game }: { game: GameApi }) {
   if (!reveal) return null;
 
   const conversation = game.messages.filter((m) => m.side !== "system");
+  // The last lines make the share copy and card: the partner's line is the punchline,
+  // the player's line is the setup.
+  const lastOf = (side: "player" | "partner") =>
+    [...conversation].reverse().find((m) => m.side === side)?.text;
+  const shared = sharedFromReveal(reveal, {
+    partnerLine: lastOf("partner"),
+    playerLine: lastOf("player"),
+  });
   const rise = (delay: number) => ({
     initial: reduce ? false : { opacity: 0, y: 18 },
     animate: { opacity: 1, y: 0 },
@@ -85,7 +94,7 @@ export function RevealScreen({ game }: { game: GameApi }) {
       </motion.section>
 
       <motion.div {...rise(0.32)}>
-        <ShareCard reveal={reveal} />
+        <ShareCard share={shared} />
       </motion.div>
 
       <motion.div {...rise(0.4)} className="flex flex-wrap gap-3">
@@ -97,7 +106,7 @@ export function RevealScreen({ game }: { game: GameApi }) {
           variant="outline"
           size="lg"
           onClick={() => {
-            void shareResult(reveal);
+            void shareResult(shared);
           }}
         >
           Challenge a friend

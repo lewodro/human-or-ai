@@ -1,27 +1,53 @@
-import type { RevealPayload } from "@hoa/shared";
+import {
+  resultShareText,
+  sharedPath,
+  sharedUrl,
+  xShareIntentUrl,
+  type SharedResult,
+} from "./viral";
 
 const FALLBACK_URL = "https://humanorai.pages.dev";
 
+/**
+ * The public origin of this deployment. In the browser that's simply the current origin
+ * (so localhost shares localhost and production shares production); on the server it's
+ * `NEXT_PUBLIC_APP_URL`, falling back to the launch URL.
+ */
 export function appUrl(): string {
-  if (typeof window === "undefined") return FALLBACK_URL;
-  const { hostname, origin } = window.location;
-  return hostname === "localhost" || hostname === "127.0.0.1" ? FALLBACK_URL : origin;
+  if (typeof window !== "undefined" && window.location.origin) return window.location.origin;
+  return (process.env.NEXT_PUBLIC_APP_URL ?? FALLBACK_URL).replace(/\/+$/, "");
 }
 
-export function resultText(reveal: RevealPayload): string {
-  const guessed = reveal.guess === "ai" ? "an AI" : "a human";
-  const truth = reveal.truth === "bot" ? "AI" : "a human";
-  return `I was ${reveal.confidence}% sure I was talking to ${guessed}.\n\nIt was ${truth}.\n\nCan you tell the difference?\n${appUrl()}`;
+/** The absolute, self-contained link to this round's share page. */
+export function shareUrl(result: SharedResult): string {
+  return sharedUrl(result, appUrl());
 }
 
-export async function shareResult(reveal: RevealPayload): Promise<"shared" | "copied" | "unsupported"> {
-  const text = resultText(reveal);
+/** The relative `/r?…` path, useful for links inside the app. */
+export function sharePath(result: SharedResult): string {
+  return sharedPath(result);
+}
+
+export function resultText(result: SharedResult, url = shareUrl(result)): string {
+  return resultShareText(result, url);
+}
+
+export function xIntentUrl(result: SharedResult, url = shareUrl(result)): string {
+  return xShareIntentUrl(result, url);
+}
+
+export type ShareOutcome = "shared" | "copied" | "cancelled" | "unsupported";
+
+export async function shareResult(result: SharedResult): Promise<ShareOutcome> {
+  const url = shareUrl(result);
+  const text = resultText(result, url);
   if (typeof navigator !== "undefined" && navigator.share) {
     try {
-      await navigator.share({ title: "Human or AI?", text, url: appUrl() });
+      await navigator.share({ title: "Human or AI?", text, url });
       return "shared";
-    } catch {
-      return "unsupported";
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return "cancelled";
+      // Fall through to clipboard if the Web Share API is blocked.
     }
   }
   try {
@@ -30,8 +56,4 @@ export async function shareResult(reveal: RevealPayload): Promise<"shared" | "co
   } catch {
     return "unsupported";
   }
-}
-
-export function xIntentUrl(reveal: RevealPayload): string {
-  return `https://twitter.com/intent/tweet?text=${encodeURIComponent(resultText(reveal))}`;
 }

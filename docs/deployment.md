@@ -15,6 +15,11 @@ Target public URL: **https://humanorai.pages.dev**
 - Human-vs-human matchmaking over HTTP in the same app: `/api/match/queue` pairs two
   waiting players immediately and falls back to an AI partner after 4 seconds.
 - 60-second rounds for both human and AI matches.
+- Stateless shareable result pages at `/r?…` (the round is encoded in the URL, no store
+  lookup) and dynamic 1200×630 OG cards at `/api/og?…` rendered by `next/og` from the
+  TTFs in `apps/web/assets/fonts/` (included in the server trace via
+  `outputFileTracingIncludes` in `next.config.ts`). Shared links keep working across
+  restarts, redeploys and instances.
 - An in-memory store (`apps/web/lib/store.ts`) and in-memory rate/token buckets
   (`apps/web/lib/limits.ts`). State — including the human queue — is process-local and
   resets on restart.
@@ -41,7 +46,7 @@ Set at minimum:
 
 | Variable | Value |
 | --- | --- |
-| `NEXT_PUBLIC_APP_URL` | `https://humanorai.pages.dev` (or the real origin) |
+| `NEXT_PUBLIC_APP_URL` | `https://humanorai.pages.dev` (the real public origin) |
 | `LLM_PROVIDER` | e.g. `deepseek`, `openai`, `openrouter`, `groq`, `openai-compatible`, or `ollama` (see below) |
 | provider key | `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, or `LLM_API_KEY` + `LLM_BASE_URL` + `LLM_MODEL` — server-side only |
 | `SEED_DEMO` | `false` in production |
@@ -93,8 +98,14 @@ an untested Cloudflare config would be worse than an explicit, honest gap.
 - [ ] Choose the host and confirm the adapter/runtime is supported.
 - [ ] Wire a durable store for sessions, matches, votes, weekly points, rate limits, and
       the human matchmaking queue.
-- [ ] Set `NEXT_PUBLIC_APP_URL` to the production origin so share cards and metadata
-      use the right link.
+- [ ] Set `NEXT_PUBLIC_APP_URL` to the production origin **before building**: it is the
+      canonical base for `/r` metadata, canonical URLs and server-side share links. The
+      browser uses the current origin automatically, and `/api/og` prints the request host,
+      so X cards resolve to the right domain only when this is correct.
+- [ ] Smoke-test a share link on the deployed origin: open `/r?t=ai&g=human&c=90&pl=hello`,
+      confirm `/api/og?...` returns `image/png` (not the `/og.png` redirect) and that X's
+      card validator sees `summary_large_image` with the dynamic image. If the card shows the
+      static `/og.png`, the font assets were not traced into the deployment.
 - [ ] Set the LLM provider key(s), verify the provider is reachable from the host, and keep
       `SEED_DEMO=false`.
 - [ ] Confirm the 18+ gate, terms, report flow, and moderation list are appropriate for

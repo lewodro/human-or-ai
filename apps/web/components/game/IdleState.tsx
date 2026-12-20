@@ -7,7 +7,7 @@ import type { GameApi } from "@/lib/game/types";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 
-export function IdleState({ game }: { game: GameApi }) {
+export function IdleState({ game, challenge = false }: { game: GameApi; challenge?: boolean }) {
   const reduce = useReducedMotion();
   const rise = (delay: number) => ({
     initial: reduce ? false : { opacity: 0, y: 16 },
@@ -26,16 +26,28 @@ export function IdleState({ game }: { game: GameApi }) {
         {...rise(0.08)}
         className="mt-6 font-display text-4xl font-bold leading-[0.95] tracking-tight sm:text-5xl"
       >
-        Ready to meet
-        <br />
-        a stranger?
+        {challenge ? (
+          <>
+            Someone thinks
+            <br />
+            you can&apos;t tell.
+          </>
+        ) : (
+          <>
+            Ready to meet
+            <br />
+            a stranger?
+          </>
+        )}
       </motion.h1>
       <motion.p {...rise(0.15)} className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
-        60 seconds of chat. Then one question: were you talking to a human or an AI?
+        {challenge
+          ? "Prove them wrong. 60 seconds of chat, then one question: were you talking to a human or an AI?"
+          : "60 seconds of chat. Then one question: were you talking to a human or an AI?"}
       </motion.p>
       <motion.div {...rise(0.22)} className="mt-7">
         <Button onClick={() => void game.start()} size="lg" className="hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-24px_rgba(36,36,32,0.6)]">
-          Start a round
+          {challenge ? "Take the challenge" : "Start a round"}
         </Button>
       </motion.div>
       <motion.p {...rise(0.3)} className="mt-5 max-w-sm text-[11px] leading-relaxed text-faint">

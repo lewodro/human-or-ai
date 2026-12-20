@@ -222,8 +222,11 @@ async function staticPages() {
 
     await goto(page, "/leaderboard");
     await page.locator("text=Who can read").waitFor();
-    await page.waitForTimeout(600);
-    const emptyMsg = await page.getByText(/Nobody's ranked here yet|rounds? ·/).count();
+    // The tab fetches /api/leaderboard client-side; wait for rows or the empty state.
+    // Ranked rows show "top of the pile" / "· N rounds"; a fresh store shows the empty state.
+    const lbLoaded = page.getByText(/Nobody's ranked here yet|top of the pile|· \d+ rounds?/).first();
+    await lbLoaded.waitFor({ timeout: 8000 }).catch(() => {});
+    const emptyMsg = await page.getByText(/Nobody's ranked here yet|top of the pile|· \d+ rounds?/).count();
     check("leaderboard renders (entries or honest empty state)", emptyMsg > 0);
     if ((await page.getByText("Nobody's ranked here yet.").count()) > 0) {
       await snap(page, "17b-leaderboard-empty-desktop");
@@ -298,12 +301,39 @@ async function desktopJourney() {
   const wd = await download(page, "Save wide", "16-share-card-wide.png");
   check("share card filenames", sq === "human-or-ai-square.png" && wd === "human-or-ai-wide.png", `${sq}, ${wd}`);
 
-  // copy text / copy link
+  // copy text / copy link / X intent / share page link
   await page.getByRole("button", { name: "Copy text" }).click();
   const clip = await page.evaluate(() => navigator.clipboard.readText());
-  check("copy text puts result + url on clipboard", /It was AI\./.test(clip) && /humanorai\.pages\.dev/.test(clip), clip.replace(/\n+/g, " / "));
+  check(
+    "copy text puts hook + share link on clipboard",
+    /I was 90% sure it was AI\. Called it\./.test(clip) && /\/r\?t=ai&g=ai&c=90/.test(clip) && /Can you tell who's real\?/.test(clip),
+    clip.replace(/\n+/g, " / "),
+  );
+  await page.getByRole("button", { name: "Copy link" }).click();
+  const linkClip = await page.evaluate(() => navigator.clipboard.readText());
+  check("copy link copies the absolute share page url", /^https?:\/\/[^/]+\/r\?t=ai&g=ai&c=90/.test(linkClip), linkClip.slice(0, 90));
   const xHref = await page.getByRole("link", { name: "Post on X" }).getAttribute("href");
-  check("X intent link encodes result", xHref?.startsWith("https://twitter.com/intent/tweet?text=") && decodeURIComponent(xHref).includes("Can you tell the difference?"));
+  const xUrl = new URL(xHref ?? "https://invalid.test/");
+  check(
+    "X intent carries text + result url separately so the card unfurls",
+    xUrl.origin + xUrl.pathname === "https://twitter.com/intent/tweet" &&
+      /I was 90% sure it was AI\. Called it\./.test(xUrl.searchParams.get("text") ?? "") &&
+      /\/r\?t=ai&g=ai&c=90/.test(xUrl.searchParams.get("url") ?? ""),
+    (xUrl.searchParams.get("url") ?? "").slice(0, 80),
+  );
+  const cardLink = await page.getByRole("link", { name: /open share page/i }).getAttribute("href");
+  check("share card links to its result page", /^\/r\?t=ai&g=ai&c=90/.test(cardLink ?? ""), String(cardLink));
+
+  // the copied link opens a real result page telling the same story
+  const sharePage = await context.newPage();
+  await sharePage.goto(linkClip, { waitUntil: "networkidle" });
+  const liveShareText = await sharePage.locator('[data-share-result="valid"]').innerText();
+  check(
+    "live share link renders the same result",
+    /I was 90% sure it was AI\./.test(liveShareText) && /IT WAS AI\./.test(liveShareText) && /CALLED IT/.test(liveShareText),
+    liveShareText.split("\n").slice(0, 4).join(" | "),
+  );
+  await sharePage.close();
 
   // refresh on reveal keeps the result (server-persisted reveal)
   await page.reload({ waitUntil: "networkidle" });
@@ -848,11 +878,132 @@ async function humanMatch() {
   }
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// 9. Viral share loop — /r result pages, dynamic OG cards, challenge entry
+// ─────────────────────────────────────────────────────────────────────────────
+async function viralShare() {
+  console.log("\n# Viral share loop");
+  const shareQuery = "t=ai&g=human&c=90&p=-64&d=-21&a=42&pl=florida+wbu&yl=where+u+from";
+  const calledQuery = "t=human&g=human&c=82&p=96&s=3&d=14&a=71&pl=hbu&yl=u+good%3F";
+
+  {
+    const { context, page } = await newPage({ width: 1440, height: 900 });
+
+    // server-rendered metadata that X reads for the link preview
+    const res = await fetch(`${BASE}/r?${shareQuery}`);
+    const html = await res.text();
+    const ogImage = html.match(/property="og:image" content="([^"]+)"/)?.[1] ?? "";
+    const twitterCard = html.match(/name="twitter:card" content="([^"]+)"/)?.[1] ?? "";
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1] ?? "";
+    check(
+      "share page has result-specific title",
+      res.status === 200 && /I was 90% sure it was human\. It was AI\./.test(title) && /Human or AI/.test(title),
+      `${res.status} ${title}`,
+    );
+    check(
+      "share page exposes a summary_large_image card with dynamic image",
+      twitterCard === "summary_large_image" && ogImage.includes("/api/og?") && /pl=florida\+wbu/.test(ogImage),
+      `${twitterCard} ${ogImage.slice(0, 96)}`,
+    );
+    check(
+      "share page description leads with the partner quote",
+      /content="[^"]*florida wbu[^"]*was their last message/.test(html) && /IT WAS AI\./.test(html),
+    );
+
+    // dynamic OG image
+    const ogRes = await fetch(`${BASE}/api/og?${shareQuery}`);
+    const ogBytes = Buffer.from(await ogRes.arrayBuffer());
+    check(
+      "dynamic OG image is a real PNG",
+      ogRes.status === 200 && Boolean(ogRes.headers.get("content-type")?.includes("image/png")) && ogBytes.length > 20000 && ogBytes.subarray(1, 4).toString() === "PNG",
+      `${ogRes.status} ${ogBytes.length}b`,
+    );
+    await writeFile(`${OUT}/36-share-og-ai-fooled.png`, ogBytes);
+    const ogRes2 = await fetch(`${BASE}/api/og?${calledQuery}`);
+    const ogBytes2 = Buffer.from(await ogRes2.arrayBuffer());
+    check("dynamic OG image renders the called-it variant", ogRes2.status === 200 && ogBytes2.length > 20000, `${ogRes2.status} ${ogBytes2.length}b`);
+    await writeFile(`${OUT}/37-share-og-human-called-it.png`, ogBytes2);
+    const genericOg = await fetch(`${BASE}/api/og`);
+    check("generic OG image route works without params", genericOg.status === 200 && (await genericOg.arrayBuffer()).byteLength > 20000);
+
+    // the page itself
+    await goto(page, `/r?${shareQuery}`);
+    const text = await page.locator('[data-share-result="valid"]').innerText();
+    check(
+      "share page tells the whole round story",
+      /I was 90% sure it was human\./.test(text) && /IT WAS AI\./.test(text) && /GOT FOOLED/.test(text) && /where u from/.test(text) && /florida wbu/.test(text),
+      text.split("\n").slice(0, 6).join(" | "),
+    );
+    check("share page shows round stats", /-64 pts/.test(text) && /rating -21/.test(text) && /42% accuracy/.test(text));
+    const playHref = await page.getByRole("link", { name: /play 60 seconds/i }).first().getAttribute("href");
+    check("share page CTA points to the challenge entry", playHref === "/play?ref=share", String(playHref));
+    await page.waitForTimeout(300);
+    await snap(page, "35-share-result-desktop");
+    const ov = await overflow(page);
+    check("share page desktop has no horizontal overflow", ov.scrollWidth <= ov.innerWidth, JSON.stringify(ov));
+
+    // CTA → challenge-flavored play screen → a real round starts
+    await page.getByRole("link", { name: /play 60 seconds/i }).first().click();
+    await page.locator('[data-state="idle"]').waitFor({ timeout: 10000 });
+    const idleText = await page.locator('[data-state="idle"]').innerText();
+    check(
+      "challenge link opens the challenge-flavored play screen",
+      /Someone thinks\s+you can't tell\./.test(idleText) && /Take the challenge/.test(idleText),
+      idleText.split("\n").slice(0, 3).join(" | "),
+    );
+    await snap(page, "38-play-challenge-desktop", { fullPage: false });
+    await page.getByRole("button", { name: /take the challenge/i }).click();
+    await page.locator('[data-state="conversation"]').waitFor({ timeout: 15000 });
+    check("challenge button starts a round", (await page.locator('[data-state="conversation"]').count()) === 1);
+    await context.close();
+  }
+
+  {
+    const { context, page } = await newPage({ width: 390, height: 844, mobile: true });
+    await goto(page, `/r?${shareQuery}`);
+    const ov = await overflow(page);
+    check("share page mobile has no horizontal overflow", ov.scrollWidth <= ov.innerWidth, JSON.stringify(ov));
+    await snap(page, "35b-share-result-mobile");
+    await context.close();
+  }
+
+  {
+    const { context, page } = await newPage({ width: 1440, height: 900, theme: "dark" });
+    await goto(page, `/r?${calledQuery}`);
+    const text = await page.locator('[data-share-result="valid"]').innerText();
+    check(
+      "share page renders the called-it variant in dark mode",
+      /I was 82% sure it was human\./.test(text) && /IT WAS HUMAN\./.test(text) && /CALLED IT/.test(text) && /\+96 pts/.test(text),
+      text.split("\n").slice(0, 5).join(" | "),
+    );
+    await snap(page, "35c-share-result-dark");
+    await context.close();
+  }
+
+  {
+    const { context, page } = await newPage({ width: 1440, height: 900 });
+    await goto(page, "/r?t=robot&g=human");
+    const text = await page.locator('[data-share-result="generic"]').innerText();
+    check("invalid share link falls back to a generic challenge", /Someone thinks you can't tell who's real\./.test(text) && /Play 60 seconds/.test(text));
+    await snap(page, "39-share-fallback-desktop");
+    const res = await fetch(`${BASE}/r?t=robot&g=human`);
+    const html = await res.text();
+    check(
+      "invalid share link still returns 200 + card metadata",
+      res.status === 200 && html.includes('name="twitter:card" content="summary_large_image"') && html.includes("/api/og"),
+    );
+    const noParams = await fetch(`${BASE}/r`);
+    check("empty share link renders the fallback, not an error", noParams.status === 200 && /Someone thinks you can(?:&#x27;|&apos;|')t tell/.test(await noParams.text()));
+    await context.close();
+  }
+}
+
 const run = [
   ["static", staticPages],
   ["desktop", desktopJourney],
   ["mobile", mobileJourney],
   ["secondary", secondaryAfterPlay],
+  ["viral", viralShare],
   ["responsive", responsiveMatrix],
   ["dark", darkAndMotion],
   ["api", apiChecks],

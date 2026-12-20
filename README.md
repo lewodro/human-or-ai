@@ -9,7 +9,7 @@
     <img alt="React 19" src="https://img.shields.io/badge/React-19-242420?style=flat-square&logo=react&logoColor=61DAFB" />
     <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-242420?style=flat-square&logo=tailwindcss&logoColor=38BDF8" />
     <img alt="TypeScript 5.9" src="https://img.shields.io/badge/TypeScript-5.9-242420?style=flat-square&logo=typescript&logoColor=3178C6" />
-    <img alt="Tests: 101 passing" src="https://img.shields.io/badge/tests-101_passing-D9EF9C?style=flat-square&labelColor=242420" />
+    <img alt="Tests: 113 passing" src="https://img.shields.io/badge/tests-113_passing-D9EF9C?style=flat-square&labelColor=242420" />
     <img alt="Status: pre-launch" src="https://img.shields.io/badge/status-pre--launch-B9B4F5?style=flat-square&labelColor=242420" />
   </p>
 </div>
@@ -46,10 +46,12 @@ No account. No download. Free to play. 18+.
 | ![Share card](docs/screenshots/16-share-card-wide.png) | ![Insights](docs/screenshots/19-insights-desktop.png) |
 | **Human vs. human** — two real players, live messages and typing indicator | **Human reveal** — partner: human, zero-sum Elo between the two players |
 | ![Human chat](docs/screenshots/32-human-chat-a.png) | ![Human reveal](docs/screenshots/34-human-reveal-a.png) |
+| **Shareable result page** — stateless `/r?…` link tells the whole round and challenges the visitor | **Dynamic OG card** — `/api/og?…` renders the exact result for X link previews |
+| ![Share result page](docs/screenshots/35-share-result-desktop.png) | ![Dynamic OG card](docs/screenshots/36-share-og-ai-fooled.png) |
 
-More captures live in [`docs/screenshots/`](docs/screenshots) — 45 images covering the full journey
+More captures live in [`docs/screenshots/`](docs/screenshots) — 52 images covering the full journey
 on desktop, mobile, landscape, 320–1920 px widths, dark theme, human-vs-human chat and reveal,
-empty states, and error pages.
+share result pages, dynamic OG cards, challenge entry, empty states, and error pages.
 
 ---
 
@@ -67,8 +69,8 @@ empty states, and error pages.
 4. **Reveal.** A short choreographed reveal tells you the truth, the score, the persona behind the
    screen, and which tells were present. Then share the result or play again.
 
-Every round is scored and rated server-side, and your result can be shared as text, to X, or as a
-ready-to-post PNG card.
+Every round is scored and rated server-side, and your result becomes a shareable link
+(`/r?…` with its own OG card and X copy), a text post, or a ready-to-post PNG card.
 
 ---
 
@@ -111,10 +113,26 @@ ready-to-post PNG card.
   sub-1.5-second high-confidence votes.
 
 ### Sharing & social
-- Browser-generated **1080×1080 square** and **1200×630 wide** PNG share cards with the brand
-  wordmark and character art.
-- Copy result text, copy link, native share sheet where supported, and a prefilled X/Twitter intent.
-- Share and metadata URLs default to `https://humanorai.pages.dev` when no app URL is configured.
+- **Stateless shareable result pages** at `/r?t=…&g=…&c=…&p=…&s=…&d=…&a=…&pl=…&yl=…`: the whole
+  result (truth, guess, confidence, score, rating change, accuracy and both last chat lines) is
+  encoded in the URL, so a shared link needs no database lookup and keeps working across restarts,
+  redeploys and instances. Invalid or missing params render a generic 60-second challenge (200).
+- **Dynamic OG cards** at `/api/og?…` (`next/og` `ImageResponse`, 1200×630): per-result title,
+  "IT WAS AI." / "IT WAS HUMAN." verdict, `CALLED IT` / `GOT FOOLED` pill, both chat bubbles,
+  score line, character art and the request host. Falls back to `/og.png` if rendering fails.
+- **Transcript-backed share copy**: the reveal's share panel shows a live preview of the card
+  and builds the post from the round — hook ("I was 90% sure it was human. It was AI."), the
+  partner's last message as the quote, points/streak/rating, and "Can you tell who's real?
+  60 seconds, one stranger." The tweet body is capped for X (≤ 280 incl. the 23-char link
+  allowance) and the link is sent in X's separate `url` parameter so the card unfurls.
+- **Challenge-flavored entry**: every `/r` CTA points to `/play?ref=share`, which greets the
+  visitor with "Someone thinks you can't tell." and a *Take the challenge* button.
+- Browser-generated **1080×1080 square** and **1200×630 wide** PNG share cards listing the hook,
+  verdict, badge, last messages, score and host.
+- Copy text (hook + quote + link), copy link, native share sheet where supported, and a prefilled
+  X/Twitter intent.
+- Share and metadata URLs use the current origin in the browser; on the server they use
+  `NEXT_PUBLIC_APP_URL` (default `https://humanorai.pages.dev`).
 
 ### Rankings & stats
 - **Leaderboard** with All time, This week, and My country tabs, anonymous handles, and honest
@@ -170,20 +188,23 @@ human-or-ai/
 │   ├── web/                      # Next.js 15 app (the game)
 │   │   ├── app/
 │   │   │   ├── page.tsx          # landing
-│   │   │   ├── play/             # game screen
+│   │   │   ├── play/             # game screen (`?ref=share` → challenge copy)
+│   │   │   ├── r/                # stateless shared-result page (+ OG/Twitter metadata)
 │   │   │   ├── leaderboard/      # rankings
 │   │   │   ├── insights/         # aggregate stats
 │   │   │   ├── terms/            # terms & safety
 │   │   │   ├── manifest.ts, robots.ts, sitemap.ts
-│   │   │   └── api/              # game, match queue, typing, leaderboard, analytics, report
+│   │   │   └── api/              # game, match queue, typing, leaderboard, analytics, report, og
+│   │   ├── assets/fonts/         # TTFs bundled for the /api/og ImageResponse route
 │   │   ├── components/
 │   │   │   ├── brand/            # Logo, Characters, HeroScene
-│   │   │   ├── game/             # chat, guess, reveal, share cards, errors
+│   │   │   ├── game/             # chat, guess, reveal, share card, errors
+│   │   │   ├── share/            # /r result view + generic challenge fallback
 │   │   │   ├── site/             # header, footer
 │   │   │   ├── ui/               # Button, SpeechBubble, States
 │   │   │   └── ThemeProvider, AgeGate, ExampleChat, LeaderboardTabs
-│   │   ├── lib/                  # game state machine, store, engine, safety, share
-│   │   └── tests/                # 41 Vitest tests for web-layer logic
+│   │   ├── lib/                  # game state machine, store, engine, safety, viral share logic
+│   │   └── tests/                # 53 Vitest tests for web-layer logic
 │   └── ws/                       # Optional WebSocket relay scaffold (not used by the web client)
 ├── packages/
 │   ├── shared/                   # types, scoring, Elo, WS protocol
@@ -263,7 +284,7 @@ imported into client components.
 | `LLM_TIMEOUT_MS` / `LLM_MAX_TOKENS` | `8000` / `140` | web | Per-reply guardrails |
 | `DAILY_TOKEN_BUDGET` | `2000000` | web | Global daily token cap |
 | `DAILY_TOKEN_BUDGET_PER_IP` | `200000` | web | Per-IP daily token cap |
-| `NEXT_PUBLIC_APP_URL` | `https://humanorai.pages.dev` (code default; `.env.example` sets `http://localhost:3000`) | web | Canonical origin for metadata, sitemap, share links |
+| `NEXT_PUBLIC_APP_URL` | `https://humanorai.pages.dev` (code default; `.env.example` sets `http://localhost:3000`) | web | Canonical origin for metadata, sitemap, `/r` canonical + OG image URLs, server-side share links. Set it to the public origin in production or X cards will point at the wrong host |
 | `ADMIN_TOKEN` | — | web | If set, gates `GET /api/analytics?token=…` |
 | `SEED_DEMO` | `false` in production unless set | web | When `true` (or non-production unset), seeds demo leaderboard rows. `.env.example` copies `true` for local dev — set it to `false` in production |
 | `NEXT_PUBLIC_WS_URL` / `WS_PORT` | `ws://localhost:8787` / `8787` | ws | Optional relay scaffold; unused by the web client (which uses `/api/match/queue`) |
@@ -305,25 +326,25 @@ screenshots; `HARNESS_DEBUG=1` prints browser console/network errors as they hap
 
 ## Tests & verification
 
-### Unit tests — 101 passing
+### Unit tests — 113 passing
 
 ```
 packages/shared      8 tests    scoring, streak multiplier, Elo zero-sum, difficulty, round constants
 packages/bot-engine 52 tests    persona determinism, humanizer, latency, adversarial, engine,
                                 persona-aware fallback & pacing, OpenAI-compatible provider,
                                 prompt few-shot examples, reply shaping
-apps/web            41 tests    safety filter, geo headers, share text, store/analytics,
-                                human queue, human match helpers
+apps/web            53 tests    safety filter, geo headers, share text, store/analytics,
+                                human queue, human match helpers, viral share links & copy
 ```
 
 `apps/web` tests use Vitest with the `@` alias pointed at `apps/web/` and avoid server-only
 modules (`next/headers`) so they run without a Next.js runtime.
 
-### Browser verification — 108/108 checks
+### Browser verification — 128/128 checks
 
 [`scripts/shots.mjs`](scripts/shots.mjs) drives the real production build over HTTP in headless
-Google Chrome — nothing is mocked. The last run (2026-12-18, against `next start` on port 3001)
-passed **108/108 checks in 162s** and wrote [`docs/verification-report.json`](docs/verification-report.json).
+Google Chrome — nothing is mocked. The last run (2026-12-20, against `next start` on port 3001)
+passed **128/128 checks in 208s** and wrote [`docs/verification-report.json`](docs/verification-report.json).
 
 What it covers:
 
@@ -345,6 +366,15 @@ What it covers:
   exactly 60 000 ms; validation errors for empty/malformed messages, bad guesses, double votes,
   post-vote messages; idempotent `clientId`; server-side scoring; cross-session isolation; report
   endpoint.
+- **Viral share loop**: three real rounds (wrong and right guesses) produce a reveal panel whose
+  live preview and clipboard copy carry the hook, partner quote and a `/r?...` link; the X intent
+  sends `text` and `url` separately so the card unfurls; the copied link opens a `/r` page telling
+  the same story (title, quote, stats, `CALLED IT` / `GOT FOOLED`), with a summary-large-image
+  Twitter card whose `og:image` points at `/api/og?...`; `/api/og` returns real PNGs for both
+  outcomes and the generic card; the `/r` CTA opens the challenge-flavored play screen and starts
+  a round; `/r` is verified on mobile and in dark mode without overflow; malformed or empty share
+  links return 200 with a generic challenge and card metadata; the downloaded square and wide PNG
+  cards render the new share fields.
 - **Human vs. human**: two separate browser contexts press *Play* together and are paired into
   the same live match in under a second; both see a 60-second timer, no scripted opening line,
   and a confidential state response; messages cross in both directions on the right side; the
@@ -364,11 +394,12 @@ tests against a deployed origin. The browser checks use Chrome device emulation.
 ```mermaid
 flowchart LR
   subgraph Browser
-    UI["Next.js client<br/>landing · play · reveal · leaderboard · insights"]
+    UI["Next.js client<br/>landing · play · reveal · /r result · leaderboard · insights"]
   end
 
   subgraph Web["apps/web — Next.js App Router"]
     API["Route handlers<br/>/api/game/* · /api/match/queue · /api/leaderboard · /api/report · /api/analytics"]
+    OG["Dynamic OG cards<br/>/api/og → 1200×630 PNG + TTF fonts"]
     ENGINE["Bot engine<br/>persona · prompt · humanizer · latency · memory"]
     STORE[("Shared store<br/>sessions · matches · human queue (in-memory today)")]
   end
@@ -385,6 +416,7 @@ flowchart LR
   API --> ENGINE
   ENGINE --> DS & OL & CN
   API --> STORE
+  UI -.->|"metadata + card image"| OG
   UI -.-x|"not connected"| WS
 ```
 
@@ -414,6 +446,11 @@ flowchart LR
 7. `GET /api/leaderboard?scope=global|weekly|country` → ranked anonymous entries plus the
    caller's own row.
 8. `GET /api/analytics` → aggregate insights (optionally gated by `ADMIN_TOKEN`).
+9. `GET /r?t=…&g=…&c=…&p=…&s=…&d=…&a=…&pl=…&yl=…` → stateless shared-result page. The query is
+   decoded and clamped by `lib/viral.ts`; the page returns `generateMetadata` with
+   `summary_large_image` pointing at `/api/og?...` and renders a generic challenge if the params
+   are invalid. `GET /api/og` reads bundled TTFs and renders the 1200×630 PNG with `ImageResponse`
+   (Node runtime, cached `s-maxage=86400`, redirects to `/og.png` on failure).
 
 ### Bot engine highlights
 
@@ -529,7 +566,10 @@ No production deployment was performed as part of this work.
 - [ ] Cloudflare deployment config, staging deploy, and real-device/Lighthouse passes.
 - [ ] Light moderation integration and a reviewed report queue.
 - [ ] Quick mode (pick-a-reply) as a faster secondary mode.
-- [ ] Rematch / challenge-a-friend links using the verified reveal state.
+- [x] Shareable result links (`/r?…`, stateless), dynamic OG cards (`/api/og`), transcript-backed
+      X copy, and a challenge-flavored entry (`/play?ref=share`).
+- [ ] Friend rematch: both players opt in after a human-vs-human reveal and get re-paired.
+- [ ] Live social proof on the landing page (rounds played, fooled rate) from a stats endpoint.
 - [ ] Hardening: CSP/security headers, automated accessibility checks in CI, uptime and LLM error
       monitoring.
 
@@ -545,7 +585,7 @@ See [`docs/phases.md`](docs/phases.md) for detail.
   checklist.
 - [`docs/phases.md`](docs/phases.md) — what is done, scaffolded, and planned.
 - [`docs/verification-report.json`](docs/verification-report.json) — latest browser verification
-  output (108 checks, expected 4xx diagnostics).
+  output (128 checks, expected 4xx diagnostics).
 
 ---
 
