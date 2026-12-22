@@ -614,14 +614,37 @@ async function darkAndMotion() {
     const { context, page } = await newPage({ width: 1280, height: 800 });
     await goto(page, "/");
     const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    await page.getByRole("button", { name: /switch to dark mode/i }).click();
-    await page.waitForTimeout(200);
+    const toggle = page.getByRole("switch", { name: /switch to dark mode/i });
+    check("theme control is an accessible switch in the header", (await toggle.count()) === 1 && (await toggle.getAttribute("aria-checked")) === "false");
+    const knobOffset = () =>
+      page.getByRole("switch").evaluate((el) => {
+        const spans = [...el.querySelectorAll("span")];
+        const xs = spans
+          .map((s) => new DOMMatrixReadOnly(getComputedStyle(s).transform).m41)
+          .filter((x) => Math.abs(x) > 1);
+        return xs.length ? Math.max(...xs) : 0;
+      });
+    const knobBefore = await knobOffset();
+    await toggle.click();
+    await page.waitForTimeout(120);
+    const knobMid = await knobOffset();
+    await page.waitForTimeout(400);
+    const knobAfter = await knobOffset();
     const after = await page.evaluate(() => ({
       bg: getComputedStyle(document.body).backgroundColor,
       attr: document.documentElement.dataset.theme,
       stored: localStorage.getItem("hoa-theme"),
     }));
     check("theme toggle switches to dark and persists", before !== after.bg && after.attr === "dark" && after.stored === "dark", `${before} → ${after.bg}`);
+    const switchAfter = await page.getByRole("switch").evaluate((el) => ({
+      checked: el.getAttribute("aria-checked"),
+      label: el.getAttribute("aria-label"),
+    }));
+    check(
+      "dark toggle knob slides across the track and updates its label",
+      knobBefore < 2 && knobAfter > 20 && knobMid > knobBefore && switchAfter.checked === "true" && /switch to light mode/i.test(switchAfter.label ?? ""),
+      `knob x: ${knobBefore.toFixed(1)} → ${knobAfter.toFixed(1)}`,
+    );
     await page.reload({ waitUntil: "networkidle" });
     check("dark theme persists after reload", (await page.evaluate(() => document.documentElement.dataset.theme)) === "dark");
     await context.close();

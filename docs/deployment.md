@@ -1,123 +1,208 @@
 # Deployment notes
 
-Target public URL: **https://humanorai.pages.dev**
+Live beta: **https://human-or-ai.phase-twine.workers.dev**
 
-> **Status:** the web app has been verified as a standard Next.js production build
-> (`next build` + `next start`) and exercised end-to-end in Chrome against that build.
-> Nothing in this repository has been deployed to Cloudflare or anywhere else yet, and
-> the repository does not currently contain a Cloudflare adapter or `wrangler` config.
+> **Host:** Cloudflare Workers via [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare).
+> **Account:** temporary Cloudflare preview account `Phase Twine` created by
+> `wrangler deploy --temporary`. It must be claimed at the claim URL printed by Wrangler
+> within **60 minutes of creation**, or the deployment expires (after expiry the hostname
+> stops resolving; a new `--temporary` deploy creates a new account, hostname and claim URL).
+> To run it permanently, claim it or deploy to your own account (below).
+>
+> **Not `pages.dev`:** Cloudflare's Pages adapter for dynamic Next.js
+> (`@cloudflare/next-on-pages`) is deprecated, and static Pages uploads cannot run this app's
+> route handlers. The supported path is Workers, whose free hostname is `*.workers.dev`.
+> Getting a `*.pages.dev` name would require proxying Workers through a Pages project or
+> reworking every dynamic route for the legacy Pages adapter — not done or audited here.
 
-## What is in the repo today
+## What runs on Cloudflare
 
-- Next.js 15 App Router app in `apps/web`, with server route handlers under
-  `apps/web/app/api/*` (game start/message/vote/state/typing, match queue,
-  leaderboard, analytics, report).
-- Human-vs-human matchmaking over HTTP in the same app: `/api/match/queue` pairs two
-  waiting players immediately and falls back to an AI partner after 4 seconds.
-- 60-second rounds for both human and AI matches.
-- Stateless shareable result pages at `/r?…` (the round is encoded in the URL, no store
-  lookup) and dynamic 1200×630 OG cards at `/api/og?…` rendered by `next/og` from the
-  TTFs in `apps/web/assets/fonts/` (included in the server trace via
-  `outputFileTracingIncludes` in `next.config.ts`). Shared links keep working across
-  restarts, redeploys and instances.
-- An in-memory store (`apps/web/lib/store.ts`) and in-memory rate/token buckets
-  (`apps/web/lib/limits.ts`). State — including the human queue — is process-local and
-  resets on restart.
-- A separate WebSocket relay scaffold in `apps/ws` (60-second rounds, 4-second bot
-  fallback). The web client does **not** connect to it; it uses the HTTP queue above.
-- Postgres schema and Redis helpers in `packages/db`, scaffolded but not wired into
-  the HTTP routes.
-
-Because the game depends on server route handlers and shared server-side state, it
-**cannot** be deployed as a static site (`next export` / plain Pages assets).
-
-## Option A — Node host (fastest path to a working launch)
-
-Any host that runs a long-lived Node server works: a VM, Fly.io, Railway, Render,
-a container platform, or Vercel's Node runtime.
-
-```bash
-pnpm install --frozen-lockfile
-pnpm build
-pnpm start            # next start on :3000
+```
+apps/web/worker.ts          custom Worker entry: re-exports GameWorld, forwards fetch to .open-next/worker.js
+apps/web/wrangler.jsonc     bindings, Durable Object class + migration, assets, vars
+apps/web/lib/game-world.ts  GameWorld Durable Object (SQLite-backed) owning all game state
+apps/web/lib/store-runtime.ts  per-request DO stub client; in-process store fallback for Node/`next dev`
+apps/web/lib/match-codec.ts serialization + progress patches for DO RPC boundaries
+apps/web/lib/store.ts       pure game rules (sessions, matches, queue, votes, Elo, analytics)
+apps/web/lib/engine.ts      Workers AI binding → provider (or providerFromEnv fallback)
+packages/bot-engine/src/providers/workers-ai.ts  env.AI provider
+apps/web/public/fonts/*.ttf TTFs read through the ASSETS binding by /api/og
 ```
 
-Set at minimum:
+### Bindings (`apps/web/wrangler.jsonc`)
 
-| Variable | Value |
-| --- | --- |
-| `NEXT_PUBLIC_APP_URL` | `https://humanorai.pages.dev` (the real public origin) |
-| `LLM_PROVIDER` | e.g. `deepseek`, `openai`, `openrouter`, `groq`, `openai-compatible`, or `ollama` (see below) |
-| provider key | `DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `GROQ_API_KEY`, or `LLM_API_KEY` + `LLM_BASE_URL` + `LLM_MODEL` — server-side only |
-| `SEED_DEMO` | `false` in production |
+| Binding | Type | Purpose |
+| --- | --- | --- |
+| `ASSETS` | Static assets (`.open-next/assets`) | Next.js client/static files, `/og.png`, `/fonts/*.ttf` |
+| `AI` | Workers AI | Real LLM replies through `env.AI.run(...)`; no external API key needed |
+| `GAME_WORLD` | Durable Object (`GameWorld`) | Single shared game state (sessions, matches, human queue, votes, ratings, reports, analytics) |
+| `WORKER_SELF_REFERENCE` | Service binding to the Worker | Lets OpenNext internals reach the Worker itself |
+| `SEED_DEMO` | Var (`"false"`) | Keeps demo leaderboard rows out of the deployed game |
+| `WORKERS_AI_MODEL` | Var (`"@cf/meta/llama-3.1-8b-instruct-fp8-fast"`) | Overrides the Workers AI model (must be an `@cf/...` text-generation model compatible with the messages input shape) |
 
-The AI partner is a real LLM driven by the persona prompt and conversation memory. The
-provider is auto-detected from whichever key is set; with no key (or `LLM_PROVIDER=canned`)
-the engine uses its built-in persona-aware scripted fallback, so the game still works as a
-zero-key demo. See [`.env.example`](../.env.example) and [`bot-engine.md`](bot-engine.md).
+### Durable Object state
 
-Caveats:
+Workers isolates are ephemeral and not shared, so an in-memory store loses matches between
+requests. `GameWorld` is one Durable Object instance (`idFromName("global")`) that serializes
+access to the whole game world:
 
-- The in-memory store means leaderboards, sessions, the human queue, and active matches
-  disappear on restart and are not shared between instances. Run **one** instance until a
-  durable store is wired in, or accept resets.
-- Two humans can only be paired when their join requests reach the **same** instance.
-  With multiple instances you need a shared queue (Redis) first.
-- If you run more than one instance, rate limits and token budgets are per process.
+- `s:<sessionId>` anonymous sessions and ratings · `m:<matchId>` matches (including the
+  serialized conversation memory, cached AI turns, adversarial categories, human votes/reveals)
+  · `r:<personaKey>` persona Elo · `q:<ticket>` human queue entries · `v:<seq>` last 5,000 vote
+  records · `adv:<category>` adversarial counts · `rep:<id>` reports.
+- `ctx.blockConcurrencyWhile()` hydrates the in-memory `MemoryStore` from `ctx.storage` before
+  the first RPC. Every mutation persists back to the object's SQLite storage, so state survives
+  isolate eviction, cold starts, and Worker redeploys.
+- `match-codec.ts` converts live objects (e.g. `ConversationMemory`) to plain serializable
+  snapshots across the DO RPC boundary and hydrates them on the way back.
+- State is cached in the DO's memory and flushed on each mutation; it is not re-read per request.
+- When match history exceeds 300 entries, the oldest match is trimmed from memory and deleted
+  from storage via `onMatchRemoved`.
+- **Rate limits and daily token budgets are still in-process** (`apps/web/lib/limits.ts`), so
+  they are approximate per isolate and reset on cold starts. Move them into the DO or Redis
+  before a high-traffic launch.
+- The DO is one global object: simple and consistent, but all game writes serialize through
+  it. That is ample for a beta; shard by region/match for scale.
 
-## Option B — Cloudflare (the `humanorai.pages.dev` target)
+Route handlers call `await getStore()`; on Workers it creates a **fresh** DO stub for each
+request (`env.GAME_WORLD.get(...)`). Do not cache stubs in module globals — reusing an I/O
+object across requests throws "Cannot perform I/O on behalf of a different request". On plain
+Node and during `next dev`, `getStore()` returns an async client over the in-process
+`MemoryStore` (state resets on restart).
 
-There are two distinct Cloudflare paths, and they are not interchangeable:
+### AI partner on Workers
 
-1. **Cloudflare Workers + OpenNext** (`@opennextjs/cloudflare`). This is the current
-   supported way to run a full Next.js app on Cloudflare. It produces a Worker, not a
-   static Pages upload, and normally serves from `*.workers.dev` or a custom domain.
-   It requires adding the adapter, a `wrangler` config, and a build/deploy script.
-2. **Cloudflare Pages + `@cloudflare/next-on-pages`**. This targets a Pages project
-   (and therefore a `*.pages.dev` hostname), but every dynamic route must run on the
-   Edge runtime. This repo's route handlers have not been audited or converted for
-   that constraint.
+`apps/web/lib/engine.ts` prefers the `AI` binding when present and wraps
+`WorkersAIProvider` in `CachingProvider`. Requests use the persona system prompt,
+conversation memory + recent chat turns, `max_tokens` 140, and temperature 0.95. The engine
+still applies reply shaping, humanizer, latency compensation, duplicate/AI-leak guards, and
+falls back to the persona-aware scripted reply on timeout/error/empty output. An explicit
+`LLM_PROVIDER` other than `workers-ai`/`auto` (or running outside Workers with an external
+key) uses the corresponding external provider instead. Workers AI usage draws on
+Cloudflare's free daily neuron allocation; check current limits in the Cloudflare dashboard.
 
-Either path also needs a **durable, shared state layer**. The current in-memory store
-is per isolate: two requests can land on different isolates and see different matches
-or leaderboards, and two waiting humans would never meet. Before a public launch on
-Cloudflare, replace it with one of:
+### /api/og fonts
 
-- Durable Objects (match + queue + rate-limit state), or
-- KV / D1 for sessions and leaderboards plus a queue or Durable Object for active
-  matches and the human matchmaking queue, or
-- the existing Postgres + Redis adapters, hosted externally (for example Neon +
-  Upstash) and wired into the route handlers.
+`next/og` runs inside the Worker, where the filesystem is unavailable. Fonts live in
+`apps/web/public/fonts/` and the route loads them through `env.ASSETS.fetch(new Request(...))`,
+falling back to an HTTP fetch on Node. Do not move them back into `apps/web/assets/` without
+replacing that loader.
 
-Do not point `humanorai.pages.dev` at this build until that work is done and the
-deployment has been tested on the real host. No adapter was added in this pass because
-an untested Cloudflare config would be worse than an explicit, honest gap.
+## Deploying
+
+### Before you build
+
+Set `NEXT_PUBLIC_APP_URL` to the public origin. Next.js inlines `NEXT_PUBLIC_*` at build time;
+it is the base for `/r` metadata, canonical URLs, sitemap/robots and server-side share text.
+
+```bash
+export NEXT_PUBLIC_APP_URL=https://human-or-ai.phase-twine.workers.dev
+```
+
+### Own Cloudflare account (permanent)
+
+```bash
+cd apps/web
+npx wrangler login                 # or export CLOUDFLARE_API_TOKEN=...
+pnpm exec opennextjs-cloudflare build
+pnpm exec opennextjs-cloudflare deploy
+```
+
+Or `pnpm --filter @hoa/web deploy:cf` (runs build + deploy). Wrangler applies the `v1`
+migration that creates the SQLite-backed `GameWorld` class on first deploy. Deploy again to
+update the Worker; DO storage is retained across deploys.
+
+For a custom domain, add it to the Worker in the Cloudflare dashboard (or `routes` in
+`wrangler.jsonc`) and rebuild with `NEXT_PUBLIC_APP_URL=https://your.domain`.
+
+### Temporary preview account (how the live beta was deployed)
+
+With no Cloudflare credentials, Wrangler can create a temporary preview account and print a
+claim URL:
+
+```bash
+cd apps/web
+NEXT_PUBLIC_APP_URL=https://human-or-ai.phase-twine.workers.dev \
+  pnpm exec opennextjs-cloudflare build
+OPEN_NEXT_DEPLOY=true WRANGLER_HIDE_BANNER=true pnpm exec wrangler deploy --temporary
+```
+
+Notes:
+
+- `OPEN_NEXT_DEPLOY=true` stops Wrangler from delegating `deploy` back to the OpenNext CLI,
+  which otherwise opens a remote proxy session and demands credentials before Wrangler even
+  sees `--temporary`.
+- The account and its claim link (valid **60 minutes** from account creation) are printed at
+  the top of the deploy output. Claiming turns it into a normal account you control; unclaimed
+  deployments expire. Re-running `--temporary` with an unexpired cached account reuses it (same
+  hostname and claim link); after expiry it creates a new account, hostname and claim link.
+- The hostname is assigned by Cloudflare (currently `human-or-ai.phase-twine.workers.dev`).
+- Treat this as a demo/beta host. For a real launch use your own account and domain, and set
+  `NEXT_PUBLIC_APP_URL` to that origin before building.
+
+### Local Workers preview
+
+```bash
+pnpm install
+pnpm --filter @hoa/web exec opennextjs-cloudflare build
+cd apps/web && WRANGLER_HIDE_BANNER=true pnpm exec wrangler dev --port 3001 --local
+```
+
+This runs the real Worker bundle with local `AI`, `ASSETS` and `GAME_WORLD` bindings (local
+DO storage lives under `apps/web/.wrangler/state`, gitignored; delete it to reset state).
+Workers AI itself is not emulated locally (`env.AI` shows "not supported"), so set
+`LLM_PROVIDER=canned` (or an external provider key) in `apps/web/.dev.vars` for offline local
+Workers testing. Do not run `wrangler dev` and `next dev` against the same `.next` directory
+at the same time; rebuild before previewing.
+
+## Option B — plain Node host
+
+Any long-lived Node server still works: `pnpm build && pnpm start`. On Node there is no DO:
+`getStore()` uses the in-process `MemoryStore`, so state resets on restart and is not shared
+between instances. Configure an LLM provider key (or accept the scripted fallback) and
+`NEXT_PUBLIC_APP_URL`. Run one instance unless you wire a durable store/queue.
+
+## Verification on the live Worker
+
+- `pnpm -r test` — 125 unit tests (shared 8, bot-engine 57, web 60).
+- `pnpm -r typecheck` — clean.
+- Local Workers runtime (`wrangler dev --local`, real `GAME_WORLD` DO): 20/20 Durable Object
+  smoke checks and 130/130 Playwright checks pass.
+- Live origin (`https://human-or-ai.phase-twine.workers.dev`, 2026-12-22):
+  - **20/20** Durable Object smoke checks (AI round, duplicate `clientId` replay, memory
+    persistence across requests, vote/reveal, human queue pairing, cross-player messages and
+    typing signals, both human votes, analytics, insights, leaderboard).
+  - **130/130** Playwright checks in 226s, written to `docs/verification-report.json` (base =
+    live origin; the 9 console/network entries are the expected negative-test 4xx responses).
+  - `/api/og` returns a 155 KB 1200×630 `image/png`; landing/`/r` metadata, canonical links,
+    robots and sitemap use the live origin.
+  - `wrangler tail` during AI turns logged `provider: "workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast"`,
+    Durable Object `executionModel: "durableObject"`, zero exceptions, zero fallback uses.
+  - State survived a Worker redeploy: analytics showed 11 votes / 6 personas before and after
+    deploying a new version (`81d77d26-103a-4290-ae15-07bc2d361e70`).
+  - Free-plan CPU limits were not stress-tested; a sustained load test is still open.
 
 ## Pre-launch checklist
 
-- [ ] Choose the host and confirm the adapter/runtime is supported.
-- [ ] Wire a durable store for sessions, matches, votes, weekly points, rate limits, and
-      the human matchmaking queue.
-- [ ] Set `NEXT_PUBLIC_APP_URL` to the production origin **before building**: it is the
-      canonical base for `/r` metadata, canonical URLs and server-side share links. The
-      browser uses the current origin automatically, and `/api/og` prints the request host,
-      so X cards resolve to the right domain only when this is correct.
-- [ ] Smoke-test a share link on the deployed origin: open `/r?t=ai&g=human&c=90&pl=hello`,
-      confirm `/api/og?...` returns `image/png` (not the `/og.png` redirect) and that X's
-      card validator sees `summary_large_image` with the dynamic image. If the card shows the
-      static `/og.png`, the font assets were not traced into the deployment.
-- [ ] Set the LLM provider key(s), verify the provider is reachable from the host, and keep
-      `SEED_DEMO=false`.
-- [ ] Confirm the 18+ gate, terms, report flow, and moderation list are appropriate for
-      the audience you are launching to.
-- [ ] Add error monitoring and a server-side log for failed LLM calls.
-- [ ] Re-run `pnpm test`, `pnpm typecheck`, `pnpm build`, and
-      `BASE_URL=https://your-origin node scripts/shots.mjs` against production.
-- [ ] Run Lighthouse on the deployed origin (not run in this pass).
-- [ ] Test on a real iPhone and a real Android device, including Safari.
+- [x] Cloudflare Workers adapter (`@opennextjs/cloudflare`), custom Worker entry, `wrangler.jsonc`.
+- [x] Durable, shared state in a SQLite-backed Durable Object (`GameWorld`); migration `v1`.
+- [x] Real LLM provider on Workers via the `AI` binding, with external providers and fallback.
+- [x] `NEXT_PUBLIC_APP_URL` set for the deployed Worker build.
+- [x] `/api/og` loads TTFs through `ASSETS` and returns `image/png` on the live Worker.
+- [x] Temporary preview account deploy at `https://human-or-ai.phase-twine.workers.dev`.
+- [ ] Claim the temporary account within 60 minutes, or deploy to your own Cloudflare account.
+- [ ] Put the Worker on your own domain and rebuild with that `NEXT_PUBLIC_APP_URL`.
+- [ ] Move rate limits/token budgets into shared storage (currently per isolate).
+- [ ] Add scheduled retention cleanup. The Terms say chat logs are kept at most 30 days;
+      matches are capped at 300 and deleted when evicted, but no 30-day deletion job runs yet.
+- [ ] Add real moderation/report review and LLM error monitoring/alerting.
+- [ ] Check free-plan limits (Workers requests/CPU, DO SQLite, Workers AI neurons) for expected traffic.
+- [ ] Run Lighthouse/axe on the live origin; test on physical iOS/Android and Firefox/WebKit.
+- [ ] Re-run `pnpm test`, `pnpm typecheck`, and `BASE_URL=https://your-origin node scripts/shots.mjs`.
 
 ## Rollback
 
-The app is stateless apart from the store. For a Node host, redeploy the previous
-build; for Cloudflare, roll back the Worker/Pages deployment in the dashboard. Because
-the current store is in memory, a restart also clears all game data.
+Redeploy a previous Worker version from the Cloudflare dashboard or with Wrangler; Durable
+Object storage survives Worker deploys, so game state remains. The DO migration is
+forward-only. Deleting the `GameWorld` object/namespace clears all live game data, and
+deleting an unclaimed temporary account removes the deployment.

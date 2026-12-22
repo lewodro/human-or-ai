@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { LeaderboardScope } from "@hoa/shared";
 import { getSession } from "@/lib/session";
-import { store } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -12,11 +12,12 @@ export async function GET(request: Request): Promise<NextResponse> {
   const raw = url.searchParams.get("scope") ?? "global";
   const scope = SCOPES.includes(raw as LeaderboardScope) ? (raw as LeaderboardScope) : "global";
   const session = await getSession();
+  const store = await getStore();
 
   return NextResponse.json({
     scope,
     country: session.country,
-    entries: store.leaderboard(scope, session.country),
+    entries: await store.leaderboard(scope, session.country),
     you: {
       handle: session.handle,
       rating: session.rating,

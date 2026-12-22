@@ -167,12 +167,14 @@ The engine appends category-specific guidance (react like a person, never confir
 
 `tierFromAccuracy({ games, correct })`:
 
-- fewer than 3 recent games → `medium`
+- fewer than 3 recent games → `hard` (new players get the full human-messiness tier)
 - accuracy ≥ 68% → `hard`
 - accuracy ≤ 40% → `easy`
 - otherwise → `medium`
 
-The goal is a 55–65% win rate, not a guaranteed win.
+Medium personas use reduced typo/emoji injection (0.8 / 0.9 multipliers) so the middle tier
+is not an obvious tell; hard personas use the generated rates in full. The goal is a 55–65%
+crowd accuracy band, not a guaranteed win.
 
 ## 8. Providers & fallback
 
@@ -186,6 +188,7 @@ interface LlmProvider {
 - `OpenAICompatibleProvider` – generic `/chat/completions` client (system + chat messages, `max_tokens`, `temperature: 0.95`, non-streaming, bearer key, abortable timeout). Used for OpenAI, OpenRouter, Groq, Together, Fireworks, LM Studio, vLLM, or any custom endpoint.
 - `DeepSeekProvider` – DeepSeek's OpenAI-compatible endpoint.
 - `OllamaProvider` – local `/api/chat`, non-streaming.
+- `WorkersAIProvider` – Cloudflare Workers AI through the `AI` binding (`env.AI.run(model, { messages, max_tokens, temperature, stream: false })`), default model `@cf/meta/llama-3.1-8b-instruct-fp8-fast`, override with `WORKERS_AI_MODEL`. Used automatically on Workers when the `AI` binding exists (wrapped in `CachingProvider` by `apps/web/lib/engine.ts`); reads `response`, `result.response`, or `text` from the binding result and throws on empty output so the engine can fall back.
 - `CannedProvider` – deterministic keyword-aware provider name `canned`; the engine intercepts it before any network call.
 - `CachingProvider` – short TTL cache keyed by the full request.
 - `withFallback(primary, canned)` – convenience wrapper for timeouts/errors.
@@ -196,7 +199,16 @@ interface LlmProvider {
 2. Otherwise auto-detects from keys: `DEEPSEEK_API_KEY` → `deepseek`, `OPENAI_API_KEY` → `openai`, `OPENROUTER_API_KEY` → `openrouter`, `GROQ_API_KEY` → `groq`, `LLM_API_KEY` + `LLM_BASE_URL` + `LLM_MODEL` → `openai-compatible`.
 3. If nothing is configured → `CannedProvider` (name `canned`).
 
-`max_tokens` defaults to 140 and the daily token budget is enforced by the web layer.
+On Cloudflare Workers, `apps/web/lib/engine.ts` checks the `AI` binding first: unless an
+explicit external `LLM_PROVIDER` is set, it uses `CachingProvider(WorkersAIProvider(env.AI))`.
+Outside Workers (plain Node, `next dev`, local `wrangler dev` without AI support) it falls back
+to `providerFromEnv()`.
+
+`max_tokens` defaults to 140 and the daily token budget is enforced by the web layer (in-process
+per isolate). When a real provider throws, the engine logs `[bot-engine] <provider> failed…` and
+uses the scripted fallback; the turn reports `provider: "fallback"` (or `"scripted"` for an
+empty/duplicate guard). The live Worker logs `{ event: "bot_turn", provider, … }` per AI turn
+(no user text).
 
 ### Persona-aware fallback (`src/fallback.ts`)
 
@@ -214,13 +226,19 @@ The returned turn reports `provider: "canned"` (scripted path), `"fallback"` (re
 
 ## 9. Tests
 
-`packages/bot-engine/tests` (52 tests):
+`packages/bot-engine/tests` (57 tests):
 
 - `persona.test.ts` (5): determinism, variety, low-effort presence, fact count, easy-vs-hard style
 - `humanizer.test.ts` (9): markdown stripping, AI-leak fallback, length cap, sentence-aware truncation, typo application, splitting, lowercase, determinism, crying-emoji-only output
 - `latency-adversarial.test.ts` (8): latency segment invariants, no pauses on easy, pauses on hard; adversarial detection per category, non-English detection, guidance never asks for a confession
-- `engine.test.ts` (4): difficulty tiers, engine integration with a deliberately leaky fake provider, memory consistency and adversarial logging, tell derivation for consistent timing / zero typos
+- `engine.test.ts` (4): difficulty tiers (including hard default for new players), engine integration with a deliberately leaky fake provider, memory consistency and adversarial logging, tell derivation for consistent timing / zero typos
 - `fallback.test.ts` (13): region/city answers, no verbatim repeats, persona variety, job/name/pets/food details, in-character jailbreak/identity deflection, end-to-end canned engine, failing-provider fallback, tiny greeting replies, "florida wbu" counter variety, rare/never-consecutive questions, short replies to long messages, "do u like" opinions, history-aware "wbu"
 - `providers.test.ts` (13): OpenAI-compatible request/response shape and errors, `providerFromEnv` auto-detection & explicit choices, prompt content (region, 60-second, location guidance, few-shot examples), latency compensation bounds, reply word budgets, trailing-question trimming, engine dropping a back-to-back counter-question, engine capping a long model answer after "hii"
+- `workers-ai.test.ts` (3): `WorkersAIProvider` request shape through the `AI` binding, response shape parsing (`response` / `result.response` / `text`), empty/invalid output errors and timeout
+- `memory.test.ts` (2): `ConversationMemory.serialize()` / `fromSerialized()` round-trip, snapshot isolation, empty/missing snapshot safety
 
-`packages/shared/tests` adds 8 tests (scoring/Elo/difficulty + `ROUND_MS = 60_000`, `HUMAN_WAIT_MS = 4_000`), and `apps/web/tests` adds 41 tests (safety, geo, share, store/queue/human matches) — 101 unit tests total.
+Across the workspace: `packages/shared` 8 tests (scoring/Elo/difficulty + `ROUND_MS = 60_000`,
+`HUMAN_WAIT_MS = 4_000`), `packages/bot-engine` 57, and `apps/web` 60 (safety, geo, share,
+store/analytics, human queue/matches, `castVote`, match codec, viral share links/copy) — **125
+unit tests total**. The Playwright browser suite has **130 checks** (see the README for the
+latest run and report).

@@ -165,7 +165,13 @@ export class BotEngine {
         // A real human doesn't answer every message with another question. If the partner
         // already asked something on their previous line, trim the model's trailing counter.
         if (lastPartnerAsked) raw = tameTrailingQuestion(raw);
-      } catch {
+      } catch (error) {
+        // Keep the game playable, but leave a server-side trace for monitoring.
+        console.warn(
+          `[bot-engine] ${this.provider.name} failed, using scripted fallback: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
         raw = fallbackLine();
         providerName = "fallback";
       }

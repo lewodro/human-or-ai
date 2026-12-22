@@ -1,5 +1,6 @@
-import { HUMAN_WAIT_MS, ROUND_MS, type AnalyticsSnapshot, type Difficulty, type LeaderboardEntry, type LeaderboardScope, type PartnerKind, type Persona, type PersonaArchetype, type RevealPayload, type Tell, type TurnMessage } from "@hoa/shared";
-import { ConversationMemory } from "@hoa/bot-engine";
+import { HUMAN_WAIT_MS, ROUND_MS, eloDeltas, scoreVote, type AnalyticsSnapshot, type Difficulty, type LeaderboardEntry, type LeaderboardScope, type PartnerKind, type Persona, type PersonaArchetype, type RevealPayload, type Tell, type TurnMessage } from "@hoa/shared";
+import { ConversationMemory, deriveTells, personaProfileKey } from "@hoa/bot-engine";
+import { buildShareText } from "./share";
 
 export interface SessionState {
   id: string;
@@ -55,7 +56,8 @@ export interface MatchState {
   abandoned?: boolean;
   votedAt?: number;
   reveal?: RevealPayload;
-  turnCache?: Map<string, TurnMessage[]>;
+  /** AI turns cached by clientId so retried sends are idempotent */
+  turnCache?: Record<string, TurnMessage[]>;
   /** human-vs-human matches store both participant session ids */
   participants?: string[];
   /** human matches: per-session guesses */
@@ -84,6 +86,37 @@ export type QueuePollResult =
   | { status: "matched"; match: MatchState }
   | { status: "waiting"; ticket: string; waitMs: number }
   | { status: "timeout" };
+
+export type NewMessageInput = Omit<StoredMessage, "id" | "at"> & { at?: number };
+
+export interface CastVoteInput {
+  matchId: string;
+  sessionId: string;
+  guess: "human" | "ai";
+  confidence: number;
+}
+
+export type CastVoteResult =
+  | { status: "ok"; reveal: RevealPayload }
+  | { status: "not_found" | "already_voted" | "abandoned" };
+
+export interface EventInput {
+  matchId?: string;
+  personaKey?: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface QueueJoinInput {
+  sessionId: string;
+  country?: string;
+  now?: number;
+}
+
+export interface QueuePollInput {
+  ticket: string;
+  sessionId: string;
+  now?: number;
+}
 
 // ── human-match helpers ──────────────────────────────────────────────────────
 
@@ -226,11 +259,14 @@ export class MemoryStore {
   events: EventRecord[] = [];
   reports: ReportRecord[] = [];
   readonly queue = new Map<string, QueueEntry>();
+  /** Called when match history eviction drops an old match (lets durable stores delete it). */
+  onMatchRemoved?: (matchId: string) => void;
 
-  constructor() {
+  constructor(opts: { seedDemo?: boolean } = {}) {
     const shouldSeed =
-      process.env.SEED_DEMO === "true" ||
-      (process.env.NODE_ENV !== "production" && process.env.SEED_DEMO !== "false");
+      opts.seedDemo ??
+      (process.env.SEED_DEMO === "true" ||
+        (process.env.NODE_ENV !== "production" && process.env.SEED_DEMO !== "false"));
     if (shouldSeed) this.seedDemo();
   }
 
@@ -298,7 +334,10 @@ export class MemoryStore {
   private trimMatches(): void {
     if (this.matches.size > 300) {
       const oldest = [...this.matches.values()].sort((a, b) => a.startedAt - b.startedAt)[0];
-      if (oldest) this.matches.delete(oldest.id);
+      if (oldest) {
+        this.matches.delete(oldest.id);
+        this.onMatchRemoved?.(oldest.id);
+      }
     }
   }
 
@@ -374,7 +413,7 @@ export class MemoryStore {
   }
 
   /** Adds this session to the human queue, pairing immediately with a waiting stranger. */
-  joinQueue(input: { sessionId: string; country?: string; now?: number }): QueueJoinResult {
+  joinQueue(input: QueueJoinInput): QueueJoinResult {
     const now = input.now ?? Date.now();
     this.pruneQueue(now);
     this.leaveQueueBySession(input.sessionId);
@@ -403,7 +442,7 @@ export class MemoryStore {
     return { status: "waiting", ticket, waitMs: HUMAN_WAIT_MS };
   }
 
-  pollQueue(input: { ticket: string; sessionId: string; now?: number }): QueuePollResult {
+  pollQueue(input: QueuePollInput): QueuePollResult {
     const now = input.now ?? Date.now();
     this.pruneQueue(now);
     const entry = this.queue.get(input.ticket);
@@ -449,8 +488,9 @@ export class MemoryStore {
     match.typing[sessionId] = untilMs;
   }
 
-  abandonActiveMatches(sessionId: string): void {
+  abandonActiveMatches(sessionId: string): string[] {
     const now = Date.now();
+    const touched: string[] = [];
     this.leaveQueueBySession(sessionId);
     for (const match of this.matches.values()) {
       if (match.endsAt <= now) continue;
@@ -460,21 +500,161 @@ export class MemoryStore {
         match.abandonedBy ??= [];
         if (!match.abandonedBy.includes(sessionId)) match.abandonedBy.push(sessionId);
         match.endsAt = Math.min(match.endsAt, now);
+        touched.push(match.id);
         continue;
       }
       if (match.sessionId === sessionId && !match.voted) {
         match.abandoned = true;
         match.endsAt = now;
+        touched.push(match.id);
       }
     }
+    return touched;
   }
 
-  addMessage(matchId: string, input: Omit<StoredMessage, "id" | "at"> & { at?: number }): StoredMessage | undefined {
+  addMessage(matchId: string, input: NewMessageInput): StoredMessage | undefined {
     const match = this.matches.get(matchId);
     if (!match) return undefined;
     const message: StoredMessage = { ...input, id: id("msg"), at: input.at ?? Date.now() };
     match.messages.push(message);
     return message;
+  }
+
+  /**
+   * Applies a validated vote in one synchronous step: Elo (persona or opponent),
+   * streak/points, shadow-ban heuristic, reveals, vote log and event.
+   */
+  castVote(input: CastVoteInput): CastVoteResult {
+    const match = this.matches.get(input.matchId);
+    if (!match) return { status: "not_found" };
+    const session = this.getOrCreateSession(input.sessionId);
+    if (!isParticipant(match, session.id)) return { status: "not_found" };
+    if (hasVoted(match, session.id)) return { status: "already_voted" };
+
+    const human = isHumanMatch(match);
+    const abandoned = human ? (match.abandonedBy?.includes(session.id) ?? false) : Boolean(match.abandoned);
+    if (abandoned) return { status: "abandoned" };
+
+    const { guess, confidence } = input;
+    const truth = match.partnerKind;
+    const truthGuess = truth === "bot" ? "ai" : "human";
+    const correct = guess === truthGuess;
+    const streakBefore = session.streak;
+    const { points, multiplier } = scoreVote({ correct, confidence, streak: streakBefore });
+
+    let ratingDelta = 0;
+    const personaKey = !human && match.persona ? personaProfileKey(match.persona) : undefined;
+    if (!human && match.persona && personaKey) {
+      const bot = this.getPersonaRating(personaKey);
+      const elo = eloDeltas({
+        playerRating: session.rating,
+        opponentRating: bot.rating,
+        playerWon: correct,
+      });
+      ratingDelta = elo.player;
+      this.updatePersonaRating(personaKey, elo.opponent, !correct);
+    } else if (human) {
+      // Two humans: zero-sum Elo against the other player's rating.
+      const otherId = otherParticipant(match, session.id);
+      const other = otherId ? this.getSession(otherId) : undefined;
+      if (other) {
+        const elo = eloDeltas({
+          playerRating: session.rating,
+          opponentRating: other.rating,
+          playerWon: correct,
+        });
+        ratingDelta = elo.player;
+        other.rating += elo.opponent;
+      }
+    }
+
+    const detectionMs = Date.now() - match.startedAt;
+
+    // Anti-cheat: a high-confidence vote within 1.5s of starting (twice) is not a human read.
+    if (detectionMs < 1500 && confidence >= 90) session.fastVotes += 1;
+    if (session.fastVotes >= 2) session.shadowBanned = true;
+
+    const ratingBefore = session.rating;
+    session.rating += ratingDelta;
+    session.games += 1;
+    if (correct) session.wins += 1;
+    session.streak = correct ? session.streak + 1 : 0;
+    if (!session.shadowBanned) session.weeklyPoints += Math.max(0, points);
+    session.recent = [...session.recent, correct].slice(-10);
+    session.lastGameAt = Date.now();
+
+    const tells = deriveTells({
+      truth,
+      difficulty: match.difficulty,
+      adversarialCategories: match.adversarial,
+      partnerMessages: human
+        ? humanPartnerMessages(match, session.id)
+        : match.messages.filter((m) => m.side === "partner").map((m) => ({ text: m.text, meta: m.meta })),
+    });
+
+    const base: Omit<RevealPayload, "shareText"> = {
+      matchId: match.id,
+      truth,
+      persona: match.persona
+        ? {
+            archetype: match.persona.archetype,
+            age: match.persona.age,
+            country: match.persona.country,
+            job: match.persona.job,
+            difficulty: match.persona.difficulty,
+            mood: match.persona.mood,
+          }
+        : undefined,
+      tells,
+      guess,
+      confidence,
+      correct,
+      points,
+      streak: session.streak,
+      streakMultiplier: multiplier,
+      ratingBefore,
+      ratingAfter: session.rating,
+      ratingDelta,
+      accuracy: session.games > 0 ? session.wins / session.games : 0,
+    };
+    const reveal: RevealPayload = { ...base, shareText: buildShareText(base) };
+
+    if (human) {
+      match.humanVotes ??= {};
+      match.reveals ??= {};
+      match.humanVotes[session.id] = { guess, confidence, at: Date.now() };
+      match.reveals[session.id] = reveal;
+    } else {
+      match.voted = true;
+      match.votedAt = Date.now();
+      match.reveal = reveal;
+    }
+
+    this.recordVote({
+      matchId: match.id,
+      sessionId: session.id,
+      guess,
+      confidence,
+      truth,
+      correct,
+      points,
+      ratingDelta,
+      personaKey,
+      archetype: match.persona?.archetype,
+      difficulty: match.difficulty,
+      detectionMs,
+      tells,
+      country: session.country,
+      at: Date.now(),
+    });
+
+    this.recordEvent("vote_cast", {
+      matchId: match.id,
+      personaKey,
+      payload: { guess, confidence, correct, points, detectionMs, difficulty: match.difficulty, truth },
+    });
+
+    return { status: "ok", reveal };
   }
 
   getPersonaRating(key: string): PersonaRating {

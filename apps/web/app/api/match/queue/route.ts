@@ -3,7 +3,8 @@ import { headers } from "next/headers";
 import { clientIp } from "@/lib/country";
 import { allowed } from "@/lib/limits";
 import { getSession } from "@/lib/session";
-import { store, type MatchState, type SessionState } from "@/lib/store";
+import type { MatchState, SessionState } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return NextResponse.json({ error: "slow down" }, { status: 429 });
   }
   const session = await getSession();
+  const store = await getStore();
 
   let body: { action?: unknown; ticket?: unknown } = {};
   try {
@@ -46,12 +48,12 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   if (body.action === "leave") {
     const ticket = typeof body.ticket === "string" ? body.ticket : "";
-    const left = ticket ? store.leaveQueue(ticket, session.id) : false;
+    const left = ticket ? await store.leaveQueue(ticket, session.id) : false;
     return NextResponse.json({ ok: true, left });
   }
 
-  store.abandonActiveMatches(session.id);
-  const result = store.joinQueue({ sessionId: session.id, country: session.country });
+  await store.abandonActiveMatches(session.id);
+  const result = await store.joinQueue({ sessionId: session.id, country: session.country });
   if (result.status === "matched") {
     return NextResponse.json(matchedPayload(result.match, session));
   }
@@ -68,7 +70,8 @@ export async function GET(request: Request): Promise<NextResponse> {
   const ticket = new URL(request.url).searchParams.get("ticket") ?? "";
   if (!ticket) return NextResponse.json({ status: "timeout" });
 
-  const result = store.pollQueue({ ticket, sessionId: session.id });
+  const store = await getStore();
+  const result = await store.pollQueue({ ticket, sessionId: session.id });
   if (result.status === "matched") return NextResponse.json(matchedPayload(result.match, session));
   if (result.status === "waiting") {
     return NextResponse.json({ status: "waiting", ticket: result.ticket, waitMs: result.waitMs });

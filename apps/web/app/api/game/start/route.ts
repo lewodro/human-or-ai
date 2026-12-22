@@ -6,7 +6,7 @@ import { getEngine } from "@/lib/engine";
 import { allowed } from "@/lib/limits";
 import { clientIp } from "@/lib/country";
 import { getSession } from "@/lib/session";
-import { store } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -19,8 +19,9 @@ export async function POST(): Promise<NextResponse> {
     return NextResponse.json({ error: "slow down" }, { status: 429 });
   }
 
+  const store = await getStore();
   const session = await getSession();
-  store.abandonActiveMatches(session.id);
+  await store.abandonActiveMatches(session.id);
 
   const difficulty = tierFromAccuracy({
     games: session.recent.length,
@@ -32,7 +33,7 @@ export async function POST(): Promise<NextResponse> {
   const endsAt = startedAt + DURATION_MS;
   const memory = new ConversationMemory(persona.facts);
 
-  const match = store.createMatch({
+  const match = await store.createMatch({
     sessionId: session.id,
     persona,
     partnerKind: "bot",
@@ -43,7 +44,7 @@ export async function POST(): Promise<NextResponse> {
     memory,
   });
 
-  const opening = await getEngine().opening({
+  const opening = await (await getEngine()).opening({
     persona,
     difficulty,
     rng: new Rng(seed),
@@ -51,7 +52,7 @@ export async function POST(): Promise<NextResponse> {
   });
 
   for (const message of opening.messages) {
-    store.addMessage(match.id, {
+    await store.addMessage(match.id, {
       side: "partner",
       text: message.text,
       meta: {
@@ -61,8 +62,10 @@ export async function POST(): Promise<NextResponse> {
       },
     });
   }
+  // The opening line was appended to the conversation memory above.
+  await store.updateMatchProgress(match.id, { memory });
 
-  store.recordEvent("game_started", {
+  await store.recordEvent("game_started", {
     matchId: match.id,
     personaKey: personaProfileKey(persona),
     payload: { difficulty, archetype: persona.archetype },

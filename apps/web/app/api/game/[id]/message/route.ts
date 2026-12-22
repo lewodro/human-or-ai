@@ -6,7 +6,8 @@ import { allowed, chargeTokens, estimateTokens } from "@/lib/limits";
 import { clientIp } from "@/lib/country";
 import { checkMessage, stripLinks } from "@/lib/safety";
 import { getSession } from "@/lib/session";
-import { hasVoted, isAbandonedFor, isHumanMatch, isParticipant, store } from "@/lib/store";
+import { hasVoted, isAbandonedFor, isHumanMatch, isParticipant } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,8 @@ export async function POST(
   const h = await headers();
   const ip = clientIp(h);
   const session = await getSession();
-  const match = store.getMatch(id);
+  const store = await getStore();
+  const match = await store.getMatch(id);
 
   if (!match || !isParticipant(match, session.id)) {
     return NextResponse.json({ error: "match not found" }, { status: 404 });
@@ -49,7 +51,7 @@ export async function POST(
         });
       }
     } else {
-      const cached = match.turnCache?.get(clientId);
+      const cached = match.turnCache?.[clientId];
       if (cached) {
         return NextResponse.json({
           messages: cached,
@@ -78,7 +80,7 @@ export async function POST(
   if (human) {
     const now = Date.now();
     const previousOther = [...match.messages].reverse().find((m) => m.senderId && m.senderId !== session.id);
-    store.addMessage(id, {
+    await store.addMessage(id, {
       side: "player",
       text,
       senderId: session.id,
@@ -99,10 +101,11 @@ export async function POST(
   if (!match.persona) {
     return NextResponse.json({ error: "match unavailable" }, { status: 409 });
   }
-  store.addMessage(id, { side: "player", text });
+  const playerMessageAt = match.messages.length;
+  await store.addMessage(id, { side: "player", text });
 
-  const rng = new Rng(match.seed + match.messages.length * 7919);
-  const turn = await getEngine().respond({
+  const rng = new Rng(match.seed + (playerMessageAt + 1) * 7919);
+  const turn = await (await getEngine()).respond({
     persona: match.persona,
     memory: match.memory,
     playerText: text,
@@ -110,8 +113,8 @@ export async function POST(
     rng,
   });
 
-  turn.messages.forEach((message, index) => {
-    store.addMessage(id, {
+  for (const [index, message] of turn.messages.entries()) {
+    await store.addMessage(id, {
       side: "partner",
       text: message.text,
       meta: {
@@ -123,17 +126,26 @@ export async function POST(
         provider: turn.provider,
       },
     });
+  }
+
+  await store.updateMatchProgress(id, {
+    memory: match.memory,
+    ...(clientId ? { turnCache: { clientId, messages: turn.messages } } : {}),
+    ...(turn.adversarial.length ? { adversarial: turn.adversarial.map((hit) => hit.category) } : {}),
   });
 
-  if (clientId) {
-    match.turnCache ??= new Map();
-    match.turnCache.set(clientId, turn.messages);
-  }
+  console.log(
+    JSON.stringify({
+      event: "bot_turn",
+      matchId: id,
+      provider: turn.provider,
+      adversarial: turn.adversarial.map((hit) => hit.category),
+    }),
+  );
 
   const personaKey = personaProfileKey(match.persona);
   for (const hit of turn.adversarial) {
-    if (!match.adversarial.includes(hit.category)) match.adversarial.push(hit.category);
-    store.recordEvent(`adversarial:${hit.category}`, {
+    await store.recordEvent(`adversarial:${hit.category}`, {
       matchId: id,
       personaKey,
       payload: { matched: hit.matched.slice(0, 80) },

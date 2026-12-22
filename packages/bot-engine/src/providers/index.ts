@@ -9,6 +9,7 @@ export { CannedProvider } from "./canned";
 export { DeepSeekProvider } from "./deepseek";
 export { OllamaProvider } from "./ollama";
 export { OpenAICompatibleProvider } from "./openai";
+export { WorkersAIProvider, type WorkersAIBinding, type WorkersAIOptions } from "./workers-ai";
 
 export function withFallback(primary: LlmProvider, fallback: LlmProvider = new CannedProvider()): LlmProvider {
   return {

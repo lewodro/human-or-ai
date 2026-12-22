@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { allowed } from "@/lib/limits";
 import { getSession } from "@/lib/session";
-import { hasVoted, isAbandonedFor, isHumanMatch, isParticipant, store } from "@/lib/store";
+import { hasVoted, isAbandonedFor, isHumanMatch, isParticipant } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,8 @@ export async function POST(
 ): Promise<NextResponse> {
   const { id } = await params;
   const session = await getSession();
-  const match = store.getMatch(id);
+  const store = await getStore();
+  const match = await store.getMatch(id);
   if (!match || !isHumanMatch(match) || !isParticipant(match, session.id)) {
     return NextResponse.json({ error: "match not found" }, { status: 404 });
   }
@@ -22,6 +24,6 @@ export async function POST(
   if (!allowed(`typing:${session.id}`, 180, 60_000)) {
     return NextResponse.json({ ok: false });
   }
-  store.setTyping(id, session.id, Date.now() + 3_200);
+  await store.setTyping(id, session.id, Date.now() + 3_200);
   return NextResponse.json({ ok: true });
 }

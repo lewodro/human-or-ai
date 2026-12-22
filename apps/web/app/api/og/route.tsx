@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { ImageResponse } from "next/og";
 import {
   cleanLine,
@@ -11,7 +9,6 @@ import {
   type SharedResult,
 } from "@/lib/viral";
 
-export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const PAPER = "#F5F2EA";
@@ -31,28 +28,36 @@ interface FontSet {
 
 let fontsPromise: Promise<FontSet> | null = null;
 
-async function loadFonts(): Promise<FontSet> {
+/**
+ * The TTFs live in `public/fonts` so they are static assets on every host. On Cloudflare
+ * Workers we read them through the ASSETS binding; on a Node host we fetch them from our
+ * own origin. (The filesystem is not available inside the Worker bundle.)
+ */
+async function fetchFont(origin: string, file: string): Promise<Buffer> {
+  const url = new URL(`/fonts/${file}`, origin).toString();
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const env = getCloudflareContext().env as { ASSETS?: { fetch(input: Request): Promise<Response> } } | undefined;
+    if (env?.ASSETS) {
+      const res = await env.ASSETS.fetch(new Request(url));
+      if (res.ok) return Buffer.from(await res.arrayBuffer());
+    }
+  } catch {
+    // Not running inside OpenNext/Workers; fall through to a normal HTTP fetch.
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`font ${file}: HTTP ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
+async function loadFonts(origin: string): Promise<FontSet> {
   if (!fontsPromise) {
-    fontsPromise = (async () => {
-      const candidates = [
-        path.join(process.cwd(), "assets", "fonts"),
-        path.join(process.cwd(), "apps", "web", "assets", "fonts"),
-      ];
-      let lastError: unknown = null;
-      for (const dir of candidates) {
-        try {
-          const [spaceGrotesk, dmSans, dmSansBold] = await Promise.all([
-            readFile(path.join(dir, "SpaceGrotesk-Bold.ttf")),
-            readFile(path.join(dir, "DMSans-Medium.ttf")),
-            readFile(path.join(dir, "DMSans-Bold.ttf")),
-          ]);
-          return { spaceGrotesk, dmSans, dmSansBold };
-        } catch (error) {
-          lastError = error;
-        }
-      }
-      throw lastError ?? new Error("fonts not found");
-    })();
+    fontsPromise = Promise.all([
+      fetchFont(origin, "SpaceGrotesk-Bold.ttf"),
+      fetchFont(origin, "DMSans-Medium.ttf"),
+      fetchFont(origin, "DMSans-Bold.ttf"),
+    ]).then(([spaceGrotesk, dmSans, dmSansBold]) => ({ spaceGrotesk, dmSans, dmSansBold }));
     fontsPromise.catch(() => {
       fontsPromise = null;
     });
@@ -437,7 +442,7 @@ export async function GET(request: Request): Promise<Response> {
   const host = forwarded || request.headers.get("host") || url.host || "humanorai.pages.dev";
 
   try {
-    const fonts = await loadFonts();
+    const fonts = await loadFonts(url.origin);
     const image = new ImageResponse(result ? <ResultCard result={result} host={host} /> : <GenericCard host={host} />, {
       width: 1200,
       height: 630,

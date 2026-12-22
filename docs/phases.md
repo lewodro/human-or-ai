@@ -3,7 +3,9 @@
 ## Design overhaul — done
 
 - [x] "Playful intelligence" design system: warm paper + ink, human peach, AI lavender, lime
-      success, coral error; optional dark theme with no flash on load
+      success, coral error; full dark theme with no flash on load and an animated, accessible
+      sliding sun/moon switch in the header (spring knob, icon cross-fade, persists choice,
+      respects reduced motion)
 - [x] Space Grotesk Variable (display) + DM Sans Variable (body), self-hosted
 - [x] Original `humanorai.` wordmark with split-circle `o`, two SVG characters, favicon,
       apple icon, and 1200×630 OG image
@@ -19,21 +21,25 @@
 
 - [x] Next.js 15 App Router + React 19 + TypeScript + Tailwind CSS v4
 - [x] Seeded persona generation, including dull/low-effort and guarded people
-- [x] Real LLM replies via DeepSeek, OpenAI, OpenRouter, Groq, any OpenAI-compatible endpoint,
-      or Ollama — with a persona-aware fallback when no key is set or the model fails
+- [x] Real LLM replies via Cloudflare Workers AI (`AI` binding, default
+      `@cf/meta/llama-3.1-8b-instruct-fp8-fast`), DeepSeek, OpenAI, OpenRouter, Groq, any
+      OpenAI-compatible endpoint, or Ollama — with a persona-aware fallback when no model is
+      configured or the provider fails
 - [x] Humanizer: typos, style, slang, 😭-only emoji, splits, length caps, AI-leak guard
 - [x] Latency/typing plan with pauses, retyping, and distraction; model latency compensated
 - [x] Conversation memory (10-line prompt transcript + 20 chat turns) and in-character
-      adversarial handling
-- [x] Difficulty tiers from recent accuracy
+      adversarial handling; memory serializes across Durable Object RPC/storage
+- [x] Difficulty tiers from recent accuracy, starting new players on `hard` (medium typo/emoji
+      dampening raised to 0.8 / 0.9)
 - [x] 60-second round, vote + confidence slider, reveal with tells
 - [x] Scoring, streak multiplier, Elo vs persona profile
 - [x] Resume-safe rounds (`GET /api/game/[id]/state`), idempotent sends (`clientId`),
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 113 unit tests (shared 8, bot-engine 52, web 53)
-- [x] Playwright verification suite: 128 checks against a production build
+- [x] 125 unit tests (shared 8, bot-engine 57, web 60)
+- [x] Playwright verification suite: 130 checks (production build, local Workers runtime with
+      real Durable Object, live Worker)
 
 ## (b) Human matchmaking — live in the web app
 
@@ -55,7 +61,9 @@ cannot tell whether a human would have come.
 - [x] Same 60-second timer, UI, scoring, and reveal for human and AI partners
 - [x] Playwright check: two browser contexts pair into the same match, exchange messages,
       see typing, resume after refresh, and both see `partner: human`
-- [ ] Durable queue + store for multiple instances (`@hoa/db` Redis helpers exist)
+- [x] Durable shared queue/store via the `GameWorld` Durable Object on Cloudflare Workers
+      (survives isolate eviction, restarts and redeploys; one global object serializes writes)
+- [ ] Move rate limits/token budgets into shared storage (still per-isolate in `lib/limits.ts`)
 - [ ] Move the live channel from polling to the `apps/ws` relay or SSE for lower latency
 - [ ] Region/language matching for human pairs
 
@@ -75,10 +83,31 @@ to it.
       on the landing page
 - [x] Aggregate Insights page (accuracy, difficulty, personas, tells, adversarial probes)
 - [x] Remove demo seeding in production (`SEED_DEMO=false`); demo rows exist only in dev
-- [ ] Durable leaderboard storage (Redis sorted sets or Postgres)
+- [x] Durable leaderboard/insights/vote storage via the Durable Object on Workers
+      (`@hoa/db` Redis/Postgres adapters remain optional/unwired)
 - [ ] Accounts / cross-device identity (optional, not planned for launch)
 
-## (d) Quick mode — planned
+## (d) Cloudflare deployment — live beta
+
+- [x] `@opennextjs/cloudflare` build + custom Worker entry `apps/web/worker.ts` re-exporting
+      `GameWorld` and forwarding fetch to the OpenNext handler
+- [x] `wrangler.jsonc`: `ASSETS`, `AI`, `GAME_WORLD` Durable Object binding + `v1`
+      `new_sqlite_classes` migration, `SEED_DEMO=false`, `WORKERS_AI_MODEL`
+- [x] Single `GameWorld` Durable Object owns sessions, matches (with serialized memory and
+      turn cache), human queue, votes, persona Elo, reports, and adversarial counts; fresh DO
+      stub per request (no cross-request I/O reuse)
+- [x] `/api/og` reads TTFs from `public/fonts` through the `ASSETS` binding on Workers
+- [x] Workers AI provider (`env.AI`) with request cache, timeout, and scripted fallback;
+      server log records provider per AI turn and fallback reason
+- [x] Live at `https://human-or-ai.phase-twine.workers.dev` on temporary Cloudflare preview
+      account `Phase Twine`; claim URL printed by `wrangler deploy --temporary` (60 min from creation)
+- [x] Live verification: 20/20 DO smoke checks, Workers AI replies confirmed via `wrangler tail`
+      (`provider: workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast`, DO execution, 0 exceptions),
+      live pages, `/api/og` PNG, canonical `/r` metadata, 130/130 Playwright checks
+- [ ] Claim the temporary account (or deploy to your own account) and attach a permanent domain
+- [ ] Move rate limits/token budgets into shared storage; scheduled 30-day retention cleanup
+
+## (e) Quick mode — planned
 
 - [x] `mode` column and protocol field
 - [ ] Generate 3–4 plausible reply options per turn with the same persona/engine
@@ -92,9 +121,12 @@ partner sees. Ship it as a secondary mode because free typing reveals far more a
 
 ## Launch readiness — open items
 
-- [ ] Durable shared store before running more than one instance or restarting in production
-- [ ] Cloudflare adapter/config and a staging deploy at `humanorai.pages.dev` (see
-      [`deployment.md`](deployment.md))
-- [ ] Lighthouse/axe run, real iOS + Android device pass, Firefox/WebKit pass
+- [x] Durable shared store for sessions, matches, votes, queue and leaderboards (`GameWorld` DO)
+- [x] Cloudflare Workers adapter/config, Workers AI, and a live beta deploy
+- [ ] Claim the temporary Cloudflare account within its 60-minute window, or deploy to your own
+      account (`npx wrangler login` then `pnpm --filter @hoa/web deploy:cf`) with your own domain
+- [ ] Move rate limits (and daily token budgets) into shared storage
+- [ ] Scheduled retention cleanup so the Terms' 30-day log claim is enforced automatically
+- [ ] Lighthouse/axe run, real iOS + Android device pass, Firefox/WebKit pass, load test
 - [ ] Real moderation provider and report review workflow
-- [ ] Monitoring for LLM failures and 5xx responses
+- [ ] Monitoring/alerting on LLM fallback logs and 5xx responses (provider logging is in place)

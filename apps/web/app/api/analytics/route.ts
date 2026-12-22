@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { store } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -11,5 +11,6 @@ export async function GET(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: "unauthorized" }, { status: 401 });
     }
   }
-  return NextResponse.json(store.analytics());
+  const store = await getStore();
+  return NextResponse.json(await store.analytics());
 }

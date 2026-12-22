@@ -75,9 +75,9 @@ describe("adversarial handling", () => {
 });
 
 describe("difficulty adaptation", () => {
-  it("starts new players on medium", () => {
-    expect(tierFromAccuracy({ games: 0, correct: 0 })).toBe("medium");
-    expect(tierFromAccuracy({ games: 2, correct: 2 })).toBe("medium");
+  it("starts new players on hard", () => {
+    expect(tierFromAccuracy({ games: 0, correct: 0 })).toBe("hard");
+    expect(tierFromAccuracy({ games: 2, correct: 2 })).toBe("hard");
   });
 
   it("adapts to accuracy", () => {

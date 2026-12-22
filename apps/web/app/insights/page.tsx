@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { store } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 import { EmptyState } from "@/components/ui/States";
 
 export const dynamic = "force-dynamic";
@@ -8,8 +8,8 @@ export const metadata = { title: "Insights" };
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 const secs = (ms: number) => `${(ms / 1000).toFixed(1)}s`;
 
-export default function InsightsPage() {
-  const a = store.analytics();
+export default async function InsightsPage() {
+  const a = await (await getStore()).analytics();
   const baseAi = a.tells.length
     ? a.tells.reduce((sum, t) => sum + t.guessAiRate, 0) / a.tells.length
     : 0;

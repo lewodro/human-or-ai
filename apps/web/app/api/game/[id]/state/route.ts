@@ -8,8 +8,8 @@ import {
   matchMessagesFor,
   matchReveal,
   partnerTyping,
-  store,
 } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +20,8 @@ export async function GET(
 ): Promise<NextResponse> {
   const { id } = await params;
   const session = await getSession();
-  const match = store.getMatch(id);
+  const store = await getStore();
+  const match = await store.getMatch(id);
 
   if (!match || !isParticipant(match, session.id)) {
     return NextResponse.json({ error: "match not found" }, { status: 404 });

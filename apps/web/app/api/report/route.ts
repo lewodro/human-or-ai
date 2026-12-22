@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { allowed } from "@/lib/limits";
 import { clientIp } from "@/lib/country";
 import { getSession } from "@/lib/session";
-import { store } from "@/lib/store";
+import { getStore } from "@/lib/store-runtime";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,8 @@ export async function POST(request: Request): Promise<NextResponse> {
   const matchId = typeof body.matchId === "string" ? body.matchId.slice(0, 80) : undefined;
   const details = typeof body.details === "string" ? body.details.slice(0, 500) : undefined;
 
-  const report = store.addReport({ matchId, reason, details });
-  store.recordEvent("report_created", { matchId, payload: { reason } });
+  const store = await getStore();
+  const report = await store.addReport({ matchId, reason, details });
+  await store.recordEvent("report_created", { matchId, payload: { reason } });
   return NextResponse.json({ ok: true, id: report.id });
 }

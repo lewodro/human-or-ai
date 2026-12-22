@@ -196,6 +196,101 @@ describe("MemoryStore analytics", () => {
   });
 });
 
+describe("MemoryStore.castVote", () => {
+  it("scores a bot vote once and writes match, session, reveal and logs", () => {
+    const store = makeStore();
+    store.getOrCreateSession("s1", "GB");
+    const match = makeMatch(store, "s1");
+    store.addMessage(match.id, { side: "partner", text: "sup fr" });
+
+    const first = store.castVote({ matchId: match.id, sessionId: "s1", guess: "ai", confidence: 80 });
+    expect(first.status).toBe("ok");
+    if (first.status !== "ok") return;
+    expect(first.reveal.correct).toBe(true);
+    expect(first.reveal.truth).toBe("bot");
+    expect(first.reveal.streak).toBe(1);
+    expect(first.reveal.shareText).toContain("called it");
+    expect(first.reveal.tells.length).toBeGreaterThan(0);
+
+    const session = store.getSession("s1")!;
+    expect(session.games).toBe(1);
+    expect(session.wins).toBe(1);
+    expect(session.recent).toEqual([true]);
+    expect(match.voted).toBe(true);
+    expect(match.reveal?.correct).toBe(true);
+    expect(store.votes).toHaveLength(1);
+    expect(store.events.some((e) => e.name === "vote_cast")).toBe(true);
+
+    const again = store.castVote({ matchId: match.id, sessionId: "s1", guess: "ai", confidence: 80 });
+    expect(again.status).toBe("already_voted");
+    expect(store.votes).toHaveLength(1);
+    expect(store.getSession("s1")!.games).toBe(1);
+  });
+
+  it("handles a wrong guess, unknown match and abandoned match", () => {
+    const store = makeStore();
+    expect(store.castVote({ matchId: "nope", sessionId: "s1", guess: "ai", confidence: 80 }).status).toBe("not_found");
+
+    const match = makeMatch(store, "s1");
+    store.abandonActiveMatches("s1");
+    expect(store.castVote({ matchId: match.id, sessionId: "s1", guess: "ai", confidence: 80 }).status).toBe("abandoned");
+
+    const live = makeMatch(store, "s2");
+    const wrong = store.castVote({ matchId: live.id, sessionId: "s2", guess: "human", confidence: 60 });
+    expect(wrong.status).toBe("ok");
+    if (wrong.status === "ok") {
+      expect(wrong.reveal.correct).toBe(false);
+      expect(wrong.reveal.shareText).toContain("got fooled");
+    }
+    expect(store.getSession("s2")!.streak).toBe(0);
+  });
+
+  it("updates both humans' reveals and Elo in a human match", () => {
+    const store = makeStore();
+    store.getOrCreateSession("a", "GB");
+    store.getOrCreateSession("b", "DE");
+    const match = store.createHumanMatch({ sessionA: "a", sessionB: "b", country: "GB" });
+    match.startedAt = Date.now() - 20_000;
+
+    const voteA = store.castVote({ matchId: match.id, sessionId: "a", guess: "human", confidence: 75 });
+    expect(voteA.status).toBe("ok");
+    if (voteA.status !== "ok") return;
+    expect(voteA.reveal.correct).toBe(true);
+    expect(voteA.reveal.ratingDelta).toBeGreaterThan(0);
+    expect(store.getSession("a")!.rating).toBe(1000 + voteA.reveal.ratingDelta);
+    expect(store.getSession("b")!.rating).toBeLessThan(1000);
+    expect(match.reveals?.a?.correct).toBe(true);
+    expect(match.reveals?.b).toBeUndefined();
+
+    expect(store.castVote({ matchId: match.id, sessionId: "a", guess: "human", confidence: 75 }).status).toBe("already_voted");
+    const voteB = store.castVote({ matchId: match.id, sessionId: "b", guess: "ai", confidence: 60 });
+    expect(voteB.status).toBe("ok");
+    if (voteB.status === "ok") expect(voteB.reveal.correct).toBe(false);
+    expect(store.castVote({ matchId: match.id, sessionId: "intruder", guess: "human", confidence: 50 }).status).toBe("not_found");
+  });
+
+  it("flags repeated instant high-confidence votes as shadow-banned", () => {
+    const store = makeStore();
+    for (let i = 0; i < 2; i++) {
+      const match = store.createMatch({
+        sessionId: "s1",
+        partnerKind: "bot",
+        difficulty: "hard",
+        country: "GB",
+        startedAt: Date.now(),
+        endsAt: Date.now() + ROUND_MS,
+        memory: new ConversationMemory([]),
+      });
+      const res = store.castVote({ matchId: match.id, sessionId: "s1", guess: "ai", confidence: 95 });
+      expect(res.status).toBe("ok");
+    }
+    const session = store.getSession("s1")!;
+    expect(session.fastVotes).toBe(2);
+    expect(session.shadowBanned).toBe(true);
+    expect(store.leaderboard("global").some((e) => e.handle === session.handle)).toBe(false);
+  });
+});
+
 describe("isoWeekKey", () => {
   it("returns an ISO week label", () => {
     expect(storeMod.isoWeekKey(new Date("2026-01-01T12:00:00Z"))).toMatch(/^\d{4}-W\d{2}$/);

@@ -271,7 +271,7 @@ function difficultyStyle(style: TextingStyle, difficulty: Difficulty): TextingSt
     };
   }
   if (difficulty === "medium") {
-    return { ...style, typoRate: style.typoRate * 0.55, emojiRate: style.emojiRate * 0.8 };
+    return { ...style, typoRate: style.typoRate * 0.8, emojiRate: style.emojiRate * 0.9 };
   }
   return style;
 }
