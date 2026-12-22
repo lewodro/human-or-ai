@@ -18,7 +18,7 @@ export class DeepSeekProvider implements LlmProvider {
       baseUrl: opts.baseUrl ?? "https://api.deepseek.com",
       model: opts.model ?? "deepseek-chat",
       timeoutMs: opts.timeoutMs ?? 8000,
-      maxTokens: opts.maxTokens ?? 140,
+      maxTokens: opts.maxTokens ?? 60,
     };
   }
 

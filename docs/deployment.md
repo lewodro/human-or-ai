@@ -24,8 +24,9 @@ apps/web/lib/game-world.ts  GameWorld Durable Object (SQLite-backed) owning all 
 apps/web/lib/store-runtime.ts  per-request DO stub client; in-process store fallback for Node/`next dev`
 apps/web/lib/match-codec.ts serialization + progress patches for DO RPC boundaries
 apps/web/lib/store.ts       pure game rules (sessions, matches, queue, votes, Elo, analytics)
-apps/web/lib/engine.ts      Workers AI binding → provider (or providerFromEnv fallback)
+apps/web/lib/engine.ts      provider selection: explicit → DeepSeek key → AI binding → env → canned
 packages/bot-engine/src/providers/workers-ai.ts  env.AI provider
+packages/bot-engine/src/providers/deepseek.ts    DeepSeek Chat API provider (preferred when key is set)
 apps/web/public/fonts/*.ttf TTFs read through the ASSETS binding by /api/og
 ```
 
@@ -34,11 +35,13 @@ apps/web/public/fonts/*.ttf TTFs read through the ASSETS binding by /api/og
 | Binding | Type | Purpose |
 | --- | --- | --- |
 | `ASSETS` | Static assets (`.open-next/assets`) | Next.js client/static files, `/og.png`, `/fonts/*.ttf` |
-| `AI` | Workers AI | Real LLM replies through `env.AI.run(...)`; no external API key needed |
+| `AI` | Workers AI | Fallback LLM replies through `env.AI.run(...)` when no DeepSeek key is configured |
+| `DEEPSEEK_API_KEY` | Secret (optional, recommended) | Add with `cd apps/web && npx wrangler secret put DEEPSEEK_API_KEY`; when present, DeepSeek Chat (`deepseek-chat`) is preferred over Workers AI. Never put the key in `wrangler.jsonc` or git |
 | `GAME_WORLD` | Durable Object (`GameWorld`) | Single shared game state (sessions, matches, human queue, votes, ratings, reports, analytics) |
 | `WORKER_SELF_REFERENCE` | Service binding to the Worker | Lets OpenNext internals reach the Worker itself |
 | `SEED_DEMO` | Var (`"false"`) | Keeps demo leaderboard rows out of the deployed game |
-| `WORKERS_AI_MODEL` | Var (`"@cf/meta/llama-3.1-8b-instruct-fp8-fast"`) | Overrides the Workers AI model (must be an `@cf/...` text-generation model compatible with the messages input shape) |
+| `LLM_MAX_TOKENS` | Var (`"60"`) | Reply token cap (openers cap at 20); keeps answers to one short line |
+| `WORKERS_AI_MODEL` | Var (`"@cf/meta/llama-3.1-8b-instruct-fp8-fast"`) | Fallback Workers AI model (must be an `@cf/...` text-generation model compatible with the messages input shape) |
 
 ### Durable Object state
 
@@ -72,14 +75,34 @@ Node and during `next dev`, `getStore()` returns an async client over the in-pro
 
 ### AI partner on Workers
 
-`apps/web/lib/engine.ts` prefers the `AI` binding when present and wraps
-`WorkersAIProvider` in `CachingProvider`. Requests use the persona system prompt,
-conversation memory + recent chat turns, `max_tokens` 140, and temperature 0.95. The engine
-still applies reply shaping, humanizer, latency compensation, duplicate/AI-leak guards, and
-falls back to the persona-aware scripted reply on timeout/error/empty output. An explicit
-`LLM_PROVIDER` other than `workers-ai`/`auto` (or running outside Workers with an external
-key) uses the corresponding external provider instead. Workers AI usage draws on
-Cloudflare's free daily neuron allocation; check current limits in the Cloudflare dashboard.
+`apps/web/lib/engine.ts` reads Worker vars/secrets from OpenNext's context (merged over
+`process.env`) and resolves the provider in this order:
+
+1. explicit `LLM_PROVIDER` (`canned`, `openai`, `openrouter`, `groq`, `ollama`, custom, or
+   `workers-ai` to force the AI binding);
+2. **`DEEPSEEK_API_KEY`** → `DeepSeekProvider` (`https://api.deepseek.com/chat/completions`,
+   model `deepseek-chat`, `max_tokens` 60, 8-second abortable timeout) wrapped in
+   `CachingProvider`;
+3. the **`AI` binding** → `CachingProvider(WorkersAIProvider(env.AI))`;
+4. other provider keys → `providerFromEnv()`, else canned.
+
+To switch the deployed Worker to DeepSeek, add the key as a secret (no rebuild needed for the
+secret itself, redeploy to ship the new code that reads it):
+
+```bash
+cd apps/web
+npx wrangler secret put DEEPSEEK_API_KEY     # paste the key when prompted; never commit it
+pnpm --filter @hoa/web deploy:cf             # or your deploy command
+```
+
+Local equivalents: `DEEPSEEK_API_KEY=...` in `apps/web/.env.local` (Next) or
+`apps/web/.dev.vars` (Wrangler). A missing key, HTTP error, timeout, empty reply or AI leak
+never crashes a round: `providerFromEnv` returns the canned provider when no key exists, and
+`BotEngine` falls back to the persona-aware scripted reply (or subtle seeded opener) when a
+real call fails. Each AI call uses a compact ~300-word prompt, only the last 8 chat messages,
+`max_tokens` 60 (openers 20), and a 0.55–1.6s length-scaled post-response pause. Workers AI
+usage draws on Cloudflare's free daily neuron allocation; DeepSeek is billed to your DeepSeek
+account (a 60-token cap and 8-message window keep per-round usage tiny).
 
 ### /api/og fonts
 
@@ -162,13 +185,22 @@ Any long-lived Node server still works: `pnpm build && pnpm start`. On Node ther
 between instances. Configure an LLM provider key (or accept the scripted fallback) and
 `NEXT_PUBLIC_APP_URL`. Run one instance unless you wire a durable store/queue.
 
-## Verification on the live Worker
+## Verification
 
-- `pnpm -r test` — 125 unit tests (shared 8, bot-engine 57, web 60).
+- `pnpm -r test` — 138 unit tests (shared 8, bot-engine 66, web 64).
 - `pnpm -r typecheck` — clean.
-- Local Workers runtime (`wrangler dev --local`, real `GAME_WORLD` DO): 20/20 Durable Object
-  smoke checks and 130/130 Playwright checks pass.
-- Live origin (`https://human-or-ai.phase-twine.workers.dev`, 2026-12-22):
+- Local Workers runtime (2026-12-22, after quick-chat removal + DeepSeek/persona changes):
+  - **131/131** Playwright checks against `wrangler dev --local` with the real `GAME_WORLD`
+    Durable Object in 191.5s, including `chat composer has no quick-chat suggestion chips — 0 found`.
+  - **DeepSeek path verified end-to-end** against a local mock `chat/completions` endpoint:
+    opener request used `deepseek-chat`, `max_tokens: 20`, 2 messages, 413-char system prompt;
+    reply request used `max_tokens: 60`, 3 messages, 2,656-char system prompt; Worker logs
+    reported `provider: "deepseek"` for `bot_opening` and `bot_turn`. Killing the mock before a
+    second message returned HTTP 200 with a persona-aware fallback (`provider: "fallback"`) and
+    logged `[bot-engine] deepseek failed, using scripted fallback`. No real DeepSeek API call
+    was made here because no key is configured in this environment.
+- Live origin on the preceding revision (`https://human-or-ai.phase-twine.workers.dev`, 2026-12-22;
+  temporary preview account, claim window 60 minutes):
   - **20/20** Durable Object smoke checks (AI round, duplicate `clientId` replay, memory
     persistence across requests, vote/reveal, human queue pairing, cross-player messages and
     typing signals, both human votes, analytics, insights, leaderboard).
@@ -181,6 +213,11 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
   - State survived a Worker redeploy: analytics showed 11 votes / 6 personas before and after
     deploying a new version (`81d77d26-103a-4290-ae15-07bc2d361e70`).
   - Free-plan CPU limits were not stress-tested; a sustained load test is still open.
+  - This revision (`594798f5`, quick-chat removal + DeepSeek/persona engine, no DeepSeek key
+    configured yet) was deployed to the same live host and passed a **5/5** live smoke check:
+    landing/metadata, `/api/og` PNG, `chat has no quick-chat suggestion chips — 0 found`, subtle
+    opener (`"hey"`), and a brief in-character Workers AI reply (`"port harcourt"`). The full
+    131-check suite was run locally against the Workers runtime, not against the live origin.
 
 ## Pre-launch checklist
 
@@ -190,6 +227,8 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
 - [x] `NEXT_PUBLIC_APP_URL` set for the deployed Worker build.
 - [x] `/api/og` loads TTFs through `ASSETS` and returns `image/png` on the live Worker.
 - [x] Temporary preview account deploy at `https://human-or-ai.phase-twine.workers.dev`.
+- [ ] Add `DEEPSEEK_API_KEY` secret to the Worker and redeploy this revision, then re-run the
+      131-check suite against the live origin.
 - [ ] Claim the temporary account within 60 minutes, or deploy to your own Cloudflare account.
 - [ ] Put the Worker on your own domain and rebuild with that `NEXT_PUBLIC_APP_URL`.
 - [ ] Move rate limits/token budgets into shared storage (currently per isolate).

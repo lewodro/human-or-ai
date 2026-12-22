@@ -28,7 +28,7 @@ export class OpenAICompatibleProvider implements LlmProvider {
       baseUrl: opts.baseUrl,
       model: opts.model,
       timeoutMs: opts.timeoutMs ?? 8000,
-      maxTokens: opts.maxTokens ?? 140,
+      maxTokens: opts.maxTokens ?? 60,
       headers: opts.headers ?? {},
     };
     this.name = opts.name ?? `openai-compatible:${opts.model}`;

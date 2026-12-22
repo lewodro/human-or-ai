@@ -26,8 +26,6 @@ export function ConversationView({ game }: { game: GameApi }) {
     }
   }, [game.messages, game.typing, reduce]);
 
-  const showStarters = !game.messages.some((m) => m.side === "player");
-
   return (
     <div
       className="chat-shell flex h-[calc(100dvh-10rem)] min-h-[440px] max-h-[760px] flex-col overflow-hidden rounded-[1.75rem] border border-line bg-surface shadow-[0_30px_90px_-60px_rgba(36,36,32,0.55)] sm:mx-auto sm:max-w-3xl"
@@ -128,7 +126,6 @@ export function ConversationView({ game }: { game: GameApi }) {
           onChange={game.setDraft}
           onSend={(text) => void game.send(text)}
           disabled={game.status !== "conversation"}
-          showStarters={showStarters}
         />
       ) : (
         <div className="safe-bottom border-t border-line bg-surface p-4 text-center">

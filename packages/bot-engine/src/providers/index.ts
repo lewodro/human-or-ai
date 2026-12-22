@@ -71,11 +71,12 @@ export interface ProviderEnv {
   OLLAMA_MODEL?: string;
   LLM_TIMEOUT_MS?: string;
   LLM_MAX_TOKENS?: string;
+  WORKERS_AI_MODEL?: string;
 }
 
 export function providerFromEnv(env: ProviderEnv = process.env as ProviderEnv): LlmProvider {
   const timeoutMs = Number(env.LLM_TIMEOUT_MS ?? 8000);
-  const maxTokens = Number(env.LLM_MAX_TOKENS ?? 140);
+  const maxTokens = Number(env.LLM_MAX_TOKENS ?? 60);
 
   const explicit = env.LLM_PROVIDER?.trim().toLowerCase();
   const auto = env.DEEPSEEK_API_KEY

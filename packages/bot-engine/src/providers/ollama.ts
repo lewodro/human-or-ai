@@ -16,7 +16,7 @@ export class OllamaProvider implements LlmProvider {
       baseUrl: opts.baseUrl ?? "http://localhost:11434",
       model: opts.model ?? "llama3.1",
       timeoutMs: opts.timeoutMs ?? 15000,
-      maxTokens: opts.maxTokens ?? 140,
+      maxTokens: opts.maxTokens ?? 60,
     };
   }
 

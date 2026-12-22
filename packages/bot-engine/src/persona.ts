@@ -10,7 +10,6 @@ interface Place {
 interface Country {
   name: string;
   code: string;
-  slang: string[];
   places: Place[];
 }
 
@@ -18,7 +17,6 @@ const COUNTRIES: Country[] = [
   {
     name: "United States",
     code: "US",
-    slang: ["tbh", "ngl", "lowkey", "fr", "bruh"],
     places: [
       { region: "Florida", city: "Tampa" },
       { region: "Florida", city: "Orlando" },
@@ -37,7 +35,6 @@ const COUNTRIES: Country[] = [
   {
     name: "United Kingdom",
     code: "GB",
-    slang: ["innit", "mate", "tbh", "proper", "reckon"],
     places: [
       { region: "Greater Manchester", city: "Manchester" },
       { region: "West Yorkshire", city: "Leeds" },
@@ -50,7 +47,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Canada",
     code: "CA",
-    slang: ["tbh", "eh", "lowkey", "bud"],
     places: [
       { region: "Ontario", city: "Hamilton" },
       { region: "British Columbia", city: "Vancouver" },
@@ -61,7 +57,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Australia",
     code: "AU",
-    slang: ["mate", "yeah nah", "heaps", "arvo"],
     places: [
       { region: "Queensland", city: "Brisbane" },
       { region: "New South Wales", city: "Newcastle" },
@@ -72,7 +67,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Germany",
     code: "DE",
-    slang: ["tbh", "okay", "krass", "halt"],
     places: [
       { region: "Bavaria", city: "Munich" },
       { region: "North Rhine-Westphalia", city: "Cologne" },
@@ -83,7 +77,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Netherlands",
     code: "NL",
-    slang: ["tbh", "gezellig", "lekker", "hmm"],
     places: [
       { region: "South Holland", city: "Rotterdam" },
       { region: "North Holland", city: "Amsterdam" },
@@ -93,7 +86,6 @@ const COUNTRIES: Country[] = [
   {
     name: "India",
     code: "IN",
-    slang: ["yaar", "tbh", "na", "bare"],
     places: [
       { region: "Maharashtra", city: "Pune" },
       { region: "Karnataka", city: "Bengaluru" },
@@ -105,7 +97,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Brazil",
     code: "BR",
-    slang: ["mano", "tipo", "kkk", "sério"],
     places: [
       { region: "São Paulo", city: "Campinas" },
       { region: "Rio de Janeiro", city: "Niterói" },
@@ -116,7 +107,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Nigeria",
     code: "NG",
-    slang: ["sha", "abi", "omo", "tbh"],
     places: [
       { region: "Lagos", city: "Lagos" },
       { region: "Rivers", city: "Port Harcourt" },
@@ -127,7 +117,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Philippines",
     code: "PH",
-    slang: ["haha", "lol", "char", "opo"],
     places: [
       { region: "Cebu", city: "Cebu City" },
       { region: "Metro Manila", city: "Quezon City" },
@@ -137,7 +126,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Sweden",
     code: "SE",
-    slang: ["tbh", "asså", "typ", "hmm"],
     places: [
       { region: "Stockholm", city: "Stockholm" },
       { region: "Skåne", city: "Malmö" },
@@ -147,7 +135,6 @@ const COUNTRIES: Country[] = [
   {
     name: "Japan",
     code: "JP",
-    slang: ["hmm", "tbh", "sou da", "lol"],
     places: [
       { region: "Osaka", city: "Osaka" },
       { region: "Tokyo", city: "Yokohama" },
@@ -162,24 +149,11 @@ const FIRST_NAMES = [
   "Kai", "Ruth", "Diego", "Anya", "Bilal", "Jo", "Mina", "Theo", "Zara", "Luca",
 ];
 
-const JOBS = [
-  "barista", "night-shift nurse", "CS student", "warehouse picker", "junior dev",
-  "primary school teacher", "rideshare driver", "line cook", "graphic designer",
-  "accountant", "retail shift lead", "unemployed", "grad student", "electrician",
-  "dog walker", "customer support rep", "bakery assistant", "data analyst",
-  "sound engineer", "postal worker",
-];
-
 const HOBBIES = [
   "football", "gaming", "cooking", "the gym", "anime", "thrifting", "guitar",
   "hiking", "doomscrolling", "photography", "board games", "running", "baking",
   "basketball", "pottery", "chess", "cycling", "karaoke", "reading thrillers",
   "fixing old bikes",
-];
-
-const MOODS = [
-  "tired", "bored", "curious", "distracted", "grumpy", "hyped", "chill",
-  "stressed", "playful", "skeptical", "sleepy", "restless",
 ];
 
 const PETS = ["cat", "dog", "rabbit", "parrot", "hamster"];
@@ -203,10 +177,10 @@ const ARCHETYPE_WEIGHTS: [PersonaArchetype, number][] = [
   ["low-effort", 24],
   ["chatty", 17],
   ["warm", 15],
-  ["skeptical", 12],
+  ["skeptical", 13],
   ["nerdy", 12],
-  ["chaotic", 10],
-  ["guarded", 10],
+  ["chaotic", 6],
+  ["guarded", 11],
 ];
 
 interface ArchetypeConfig {
@@ -217,18 +191,104 @@ interface ArchetypeConfig {
   emoji: [number, number];
   typo: [number, number];
   wpm: [number, number];
-  slangChance: number;
 }
 
 const ARCHETYPES: Record<PersonaArchetype, ArchetypeConfig> = {
-  "low-effort": { avgWords: [3, 8], asks: [0.05, 0.3], effort: "low", lowercase: 0.82, emoji: [0, 0.08], typo: [0.02, 0.06], wpm: [22, 42], slangChance: 0.6 },
-  chatty: { avgWords: [12, 24], asks: [0.5, 0.85], effort: "high", lowercase: 0.35, emoji: [0.1, 0.3], typo: [0.01, 0.04], wpm: [45, 78], slangChance: 0.35 },
-  warm: { avgWords: [8, 16], asks: [0.4, 0.7], effort: "medium", lowercase: 0.45, emoji: [0.15, 0.35], typo: [0.01, 0.03], wpm: [35, 60], slangChance: 0.25 },
-  skeptical: { avgWords: [5, 13], asks: [0.5, 0.8], effort: "medium", lowercase: 0.55, emoji: [0, 0.12], typo: [0.01, 0.03], wpm: [38, 62], slangChance: 0.2 },
-  nerdy: { avgWords: [10, 20], asks: [0.4, 0.75], effort: "high", lowercase: 0.4, emoji: [0.05, 0.2], typo: [0.01, 0.03], wpm: [50, 85], slangChance: 0.25 },
-  chaotic: { avgWords: [5, 18], asks: [0.3, 0.65], effort: "medium", lowercase: 0.7, emoji: [0.2, 0.5], typo: [0.04, 0.1], wpm: [42, 92], slangChance: 0.55 },
-  guarded: { avgWords: [4, 10], asks: [0.15, 0.45], effort: "low", lowercase: 0.6, emoji: [0, 0.1], typo: [0.01, 0.03], wpm: [26, 48], slangChance: 0.15 },
+  "low-effort": { avgWords: [3, 7], asks: [0.05, 0.3], effort: "low", lowercase: 0.82, emoji: [0, 0.05], typo: [0.015, 0.045], wpm: [22, 42] },
+  chatty: { avgWords: [10, 20], asks: [0.4, 0.75], effort: "high", lowercase: 0.4, emoji: [0.05, 0.18], typo: [0.01, 0.03], wpm: [45, 78] },
+  warm: { avgWords: [7, 14], asks: [0.35, 0.65], effort: "medium", lowercase: 0.5, emoji: [0.06, 0.18], typo: [0.01, 0.03], wpm: [35, 60] },
+  skeptical: { avgWords: [4, 11], asks: [0.25, 0.55], effort: "medium", lowercase: 0.6, emoji: [0, 0.06], typo: [0.01, 0.03], wpm: [38, 62] },
+  nerdy: { avgWords: [8, 16], asks: [0.3, 0.6], effort: "high", lowercase: 0.45, emoji: [0.02, 0.1], typo: [0.01, 0.03], wpm: [50, 85] },
+  chaotic: { avgWords: [4, 13], asks: [0.25, 0.55], effort: "medium", lowercase: 0.72, emoji: [0.06, 0.18], typo: [0.025, 0.07], wpm: [42, 88] },
+  guarded: { avgWords: [3, 9], asks: [0.12, 0.4], effort: "low", lowercase: 0.62, emoji: [0, 0.05], typo: [0.01, 0.03], wpm: [26, 48] },
 };
+
+interface PersonaTemplate {
+  /** What this person is doing right now — subtle, grounded context for the model. */
+  situation: string;
+  jobs: string[];
+  age: [number, number];
+  moods: string[];
+}
+
+/**
+ * A small pool of grounded regular-person personas. One template is picked fresh for
+ * every AI round, then combined with a random country/city, texting style and life facts.
+ */
+export const PERSONA_TEMPLATES: PersonaTemplate[] = [
+  {
+    situation: "tired college student between classes",
+    jobs: ["CS student", "grad student", "nursing student", "barista", "campus library assistant"],
+    age: [19, 26],
+    moods: ["tired", "bored", "distracted", "sleepy"],
+  },
+  {
+    situation: "bored office worker on a slow afternoon",
+    jobs: ["accountant", "data analyst", "customer support rep", "office admin", "marketing assistant"],
+    age: [24, 45],
+    moods: ["bored", "distracted", "sleepy", "chill"],
+  },
+  {
+    situation: "casual gamer taking a short break",
+    jobs: ["junior dev", "warehouse picker", "barista", "graphic designer", "sound engineer"],
+    age: [20, 32],
+    moods: ["chill", "playful", "tired", "distracted"],
+  },
+  {
+    situation: "night-owl commuter on the way home",
+    jobs: ["night-shift nurse", "sound engineer", "line cook", "warehouse picker", "junior dev"],
+    age: [22, 40],
+    moods: ["tired", "sleepy", "chill", "distracted"],
+  },
+  {
+    situation: "waiting in line for coffee",
+    jobs: ["barista", "accountant", "CS student", "graphic designer", "dog walker", "postal worker"],
+    age: [20, 45],
+    moods: ["bored", "tired", "restless", "chill"],
+  },
+  {
+    situation: "on a lunch break at work",
+    jobs: ["electrician", "primary school teacher", "warehouse picker", "accountant", "line cook"],
+    age: [24, 50],
+    moods: ["tired", "chill", "bored", "stressed"],
+  },
+  {
+    situation: "winding down at home after a long day",
+    jobs: ["night-shift nurse", "accountant", "junior dev", "dog walker", "data analyst"],
+    age: [23, 48],
+    moods: ["tired", "sleepy", "chill", "grumpy"],
+  },
+  {
+    situation: "waiting for a friend to text back",
+    jobs: ["CS student", "barista", "retail shift lead", "sound engineer", "grad student"],
+    age: [19, 34],
+    moods: ["bored", "restless", "chill", "distracted"],
+  },
+  {
+    situation: "killing time on the bus",
+    jobs: ["warehouse picker", "primary school teacher", "postal worker", "CS student", "customer support rep"],
+    age: [20, 46],
+    moods: ["tired", "bored", "sleepy", "distracted"],
+  },
+  {
+    situation: "cooking dinner and killing time",
+    jobs: ["line cook", "accountant", "electrician", "junior dev", "retail shift lead"],
+    age: [23, 46],
+    moods: ["chill", "tired", "stressed", "playful"],
+  },
+  {
+    situation: "procrastinating on chores at home",
+    jobs: ["grad student", "graphic designer", "data analyst", "dog walker", "bakery assistant"],
+    age: [21, 44],
+    moods: ["bored", "distracted", "chill", "restless"],
+  },
+  {
+    situation: "lying in bed not ready to sleep",
+    jobs: ["CS student", "junior dev", "barista", "warehouse picker", "sound engineer"],
+    age: [19, 36],
+    moods: ["sleepy", "tired", "playful", "distracted"],
+  },
+];
 
 function buildFacts(rng: Rng, age: number, place: Place = { region: "Florida", city: "Tampa" }, job = "barista"): string[] {
   const count = rng.int(4, 5);
@@ -282,12 +342,10 @@ export function createPersona(input: { seed: number; difficulty: Difficulty }): 
   const cfg = ARCHETYPES[archetype];
   const country = rng.pick(COUNTRIES);
   const place = rng.pick(country.places);
-  const age = rng.int(18, 46);
-  const mood = rng.pick(MOODS);
-  const job = rng.pick(JOBS);
-
-  const slangPool = rng.shuffle(country.slang);
-  const slang = slangPool.slice(0, rng.int(2, 3));
+  const template = rng.pick(PERSONA_TEMPLATES);
+  const age = rng.int(template.age[0], template.age[1]);
+  const mood = rng.pick(template.moods);
+  const job = rng.pick(template.jobs);
 
   const style = difficultyStyle(
     {
@@ -295,9 +353,11 @@ export function createPersona(input: { seed: number; difficulty: Difficulty }): 
       punctuation: rng.weighted([
         ["minimal", archetype === "low-effort" || archetype === "guarded" ? 5 : 2],
         ["normal", 5],
-        ["expressive", archetype === "chaotic" || archetype === "chatty" ? 4 : 1],
+        ["expressive", archetype === "chatty" ? 3 : 1],
       ]),
-      slang,
+      // No forced slang: country-specific words read as caricatures. The LLM gets a
+      // grounded situation + tone-mirroring instructions instead.
+      slang: [],
       emojiRate: rng.float() * (cfg.emoji[1] - cfg.emoji[0]) + cfg.emoji[0],
       typoRate: rng.float() * (cfg.typo[1] - cfg.typo[0]) + cfg.typo[0],
       avgWords: rng.int(cfg.avgWords[0], cfg.avgWords[1]),
@@ -318,6 +378,7 @@ export function createPersona(input: { seed: number; difficulty: Difficulty }): 
     city: place.city,
     job,
     hobbies: rng.shuffle(HOBBIES).slice(0, rng.int(1, 3)),
+    situation: template.situation,
     archetype,
     mood,
     style,
@@ -339,7 +400,7 @@ export function describePersona(persona: Persona): string {
     persona.style.emojiRate > 0.15 ? "uses emoji" : "rarely uses emoji",
   ];
   return [
-    `${persona.age}yo ${persona.job} from ${persona.city}, ${persona.region} (${persona.country})`,
+    `${persona.age}yo ${persona.job} from ${persona.city}, ${persona.region} (${persona.country})${persona.situation ? `, ${persona.situation}` : ""}`,
     `mood: ${persona.mood}`,
     `texting: ${styleBits.join(", ")}`,
     `hobbies: ${persona.hobbies.join(", ")}`,

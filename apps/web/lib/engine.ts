@@ -1,4 +1,12 @@
-import { BotEngine, CachingProvider, providerFromEnv, WorkersAIProvider, type WorkersAIBinding } from "@hoa/bot-engine";
+import {
+  BotEngine,
+  CachingProvider,
+  providerFromEnv,
+  WorkersAIProvider,
+  type LlmProvider,
+  type ProviderEnv,
+  type WorkersAIBinding,
+} from "@hoa/bot-engine";
 
 interface EngineGlobal {
   __hoaEngine?: BotEngine;
@@ -7,47 +15,116 @@ interface EngineGlobal {
 
 const globalEngine = globalThis as typeof globalThis & EngineGlobal;
 
+interface CloudflareEnv {
+  AI?: WorkersAIBinding;
+  LLM_PROVIDER?: string;
+  DEEPSEEK_API_KEY?: string;
+  DEEPSEEK_BASE_URL?: string;
+  DEEPSEEK_MODEL?: string;
+  LLM_MAX_TOKENS?: string;
+  LLM_TIMEOUT_MS?: string;
+  WORKERS_AI_MODEL?: string;
+  [key: string]: unknown;
+}
+
+const PROVIDER_KEYS: (keyof ProviderEnv | "WORKERS_AI_MODEL")[] = [
+  "LLM_PROVIDER",
+  "DEEPSEEK_API_KEY",
+  "DEEPSEEK_BASE_URL",
+  "DEEPSEEK_MODEL",
+  "OPENAI_API_KEY",
+  "OPENAI_BASE_URL",
+  "OPENAI_MODEL",
+  "OPENROUTER_API_KEY",
+  "OPENROUTER_MODEL",
+  "GROQ_API_KEY",
+  "GROQ_MODEL",
+  "LLM_API_KEY",
+  "LLM_BASE_URL",
+  "LLM_MODEL",
+  "OLLAMA_BASE_URL",
+  "OLLAMA_MODEL",
+  "LLM_TIMEOUT_MS",
+  "LLM_MAX_TOKENS",
+  "WORKERS_AI_MODEL",
+];
+
 /**
- * On Cloudflare Workers the `AI` binding is available through OpenNext's context.
- * Locally (or on any Node host) the import/context is unavailable and we fall back
- * to the provider selected from environment variables.
+ * On Cloudflare Workers the `AI` binding and Worker vars/secrets are available through
+ * OpenNext's context. Locally (or on any Node host) that context doesn't exist and we use
+ * process.env (e.g. apps/web/.env.local). Worker values are copied over process.env so a
+ * `wrangler secret put DEEPSEEK_API_KEY` takes effect without rebuilding.
  */
-async function workersAI(): Promise<WorkersAIBinding | undefined> {
+async function cloudflareEnv(): Promise<CloudflareEnv | undefined> {
   try {
     const { getCloudflareContext } = await import("@opennextjs/cloudflare");
-    const env = getCloudflareContext().env as { AI?: WorkersAIBinding } | undefined;
-    return env?.AI;
+    return getCloudflareContext().env as CloudflareEnv | undefined;
   } catch {
     return undefined;
   }
 }
 
-async function buildProvider() {
-  const explicit = process.env.LLM_PROVIDER?.trim().toLowerCase();
-  // An explicit external provider always wins (useful for local/paid deployments).
-  if (explicit && explicit !== "workers-ai" && explicit !== "auto") return providerFromEnv();
-
-  const ai = await workersAI();
-  if (ai) {
-    return new CachingProvider(
-      new WorkersAIProvider(ai, {
-        model: process.env.WORKERS_AI_MODEL ?? undefined,
-        maxTokens: Number(process.env.LLM_MAX_TOKENS ?? 140),
-        timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 8000),
-      }),
-    );
+function mergedEnv(env: CloudflareEnv | undefined): ProviderEnv {
+  const merged: Record<string, string | undefined> = { ...(process.env as Record<string, string | undefined>) };
+  if (env) {
+    for (const key of PROVIDER_KEYS) {
+      const value = env[key];
+      if (typeof value === "string" && value.trim()) merged[key] = value;
+    }
   }
-  return providerFromEnv();
+  return merged as ProviderEnv;
+}
+
+function workersAi(ai: WorkersAIBinding, env: ProviderEnv): CachingProvider {
+  return new CachingProvider(
+    new WorkersAIProvider(ai, {
+      model: env.WORKERS_AI_MODEL ?? undefined,
+      maxTokens: Number(env.LLM_MAX_TOKENS ?? 60),
+      timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 8000),
+    }),
+  );
+}
+
+/**
+ * Pure provider selection (exported for tests):
+ * 1. Explicit LLM_PROVIDER (canned / openai / openrouter / groq / ollama / custom / workers-ai).
+ * 2. Auto: DEEPSEEK_API_KEY → DeepSeek chat API (preferred).
+ * 3. Auto: Workers AI binding (`env.AI`) when no DeepSeek key is configured.
+ * 4. Other env keys (OpenAI, OpenRouter, Groq, custom, Ollama), else canned fallback.
+ */
+export function resolveProvider(env: ProviderEnv, ai?: WorkersAIBinding): LlmProvider {
+  const explicit = env.LLM_PROVIDER?.trim().toLowerCase();
+
+  if (explicit === "workers-ai") {
+    return ai ? workersAi(ai, env) : providerFromEnv(env);
+  }
+  if (explicit && explicit !== "auto") {
+    return providerFromEnv(env);
+  }
+  if (env.DEEPSEEK_API_KEY?.trim()) {
+    return providerFromEnv({ ...env, LLM_PROVIDER: "deepseek" });
+  }
+  if (ai) {
+    return workersAi(ai, env);
+  }
+  return providerFromEnv(env);
+}
+
+async function buildProvider(): Promise<{ provider: LlmProvider; env: ProviderEnv }> {
+  const cf = await cloudflareEnv();
+  const env = mergedEnv(cf);
+  return { provider: resolveProvider(env, cf?.AI), env };
 }
 
 export function getEngine(): Promise<BotEngine> {
   if (globalEngine.__hoaEngine) return Promise.resolve(globalEngine.__hoaEngine);
   if (!globalEngine.__hoaEnginePromise) {
     globalEngine.__hoaEnginePromise = (async () => {
+      const { provider, env } = await buildProvider();
       const engine = new BotEngine({
-        provider: await buildProvider(),
-        maxTokens: Number(process.env.LLM_MAX_TOKENS ?? 140),
-        timeoutMs: Number(process.env.LLM_TIMEOUT_MS ?? 8000),
+        provider,
+        maxTokens: Number(env.LLM_MAX_TOKENS ?? 60),
+        timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 8000),
       });
       globalEngine.__hoaEngine = engine;
       return engine;

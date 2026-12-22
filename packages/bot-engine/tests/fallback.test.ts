@@ -89,6 +89,7 @@ describe("persona-aware fallback replies", () => {
 
   it("works end-to-end through the engine with the canned provider", async () => {
     const persona = usPersona();
+    persona.style.typoRate = 0; // keep the location spelling deterministic for this assertion
     const engine = new BotEngine({ provider: new CannedProvider() });
     const memory = new ConversationMemory(persona.facts);
     const turn = await engine.respond({

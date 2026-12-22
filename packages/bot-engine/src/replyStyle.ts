@@ -44,6 +44,40 @@ const GREETING_PREFIX =
 
 export { GREETING_PREFIX, HOW_ARE_YOU, HOW_ARE_YOU_ONLY };
 
+export interface IncomingTone {
+  /** every letter in the player's message is lowercase */
+  allLowercase: boolean;
+  /** the player used none of . ! ? */
+  unpunctuated: boolean;
+  /** ALL CAPS or repeated exclamation marks */
+  hyped: boolean;
+  /** compact instruction included in the system prompt */
+  description: string;
+}
+
+/**
+ * Reads the player's texting style so the model (and the humanizer) can mirror it:
+ * casing, punctuation, energy. Length is handled separately by `incomingBudget`.
+ */
+export function incomingTone(playerText: string): IncomingTone {
+  const text = playerText.trim();
+  const letters = text.replace(/[^A-Za-z]/g, "");
+  const hasUpper = /[A-Z]/.test(letters);
+  const hasLower = /[a-z]/.test(letters);
+  const allLowercase = hasLower && !hasUpper;
+  const unpunctuated = !/[.!?]/.test(text);
+  const hyped = /!{2,}/.test(text) || /[A-Z]{4,}/.test(letters);
+  const casing = allLowercase ? "all lowercase, no capitals" : hasUpper && !hasLower ? "ALL CAPS" : "normal capitalization";
+  const punctuation = unpunctuated ? "no punctuation" : "uses punctuation";
+  const energy = hyped ? "high energy" : "calm energy";
+  return {
+    allLowercase,
+    unpunctuated,
+    hyped,
+    description: `They type ${casing}, ${punctuation}, ${energy}. Mirror their casing, punctuation, length and energy without becoming formal.`,
+  };
+}
+
 export function incomingBudget(playerText: string): ReplyGuide {
   const text = playerText.trim();
   const words = text.split(/\s+/).filter(Boolean).length;

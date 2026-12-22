@@ -16,6 +16,7 @@ export interface TextingStyle {
   /** all-lowercase texter */
   lowercase: boolean;
   punctuation: "minimal" | "normal" | "expressive";
+  /** kept for stored-persona compatibility; the humanizer no longer injects slang */
   slang: string[];
   /** chance a message gets an emoji */
   emojiRate: number;
@@ -41,6 +42,8 @@ export interface Persona {
   city: string;
   job: string;
   hobbies: string[];
+  /** grounded "what they're doing right now" context, e.g. "bored office worker on a slow afternoon" */
+  situation?: string;
   archetype: PersonaArchetype;
   mood: string;
   style: TextingStyle;

@@ -118,6 +118,12 @@ async function playRound(page, { guess, confidence, shots = {}, messages = [], t
   await page.locator('[data-state="searching"]').waitFor({ timeout: 8000 });
   if (shots.searching) await snap(page, shots.searching, { fullPage: false });
   await page.locator('[data-state="conversation"]').waitFor({ timeout: 15000 });
+  // Quick-chat suggestion chips must not render; the composer is just a plain message box.
+  const starterChips =
+    (await page.locator(".composer-starters").count()) +
+    (await page
+      .getByRole("button", { name: /What's something weird that happened|most unpopular opinion|Describe your day in three words/i })
+      .count());
   // first opening line from the partner
   await page.locator('[data-side="partner"]').first().waitFor({ timeout: 30000 });
   if (shots.conversation) await snap(page, shots.conversation);
@@ -170,7 +176,7 @@ async function playRound(page, { guess, confidence, shots = {}, messages = [], t
   const sawLocked = await lockedPromise;
   await revealedPromise;
   const revealText = await page.locator('[data-state="revealed"]').innerText();
-  return { sawLocked, revealText, matchId };
+  return { sawLocked, revealText, matchId, starterChips };
 }
 
 async function download(page, buttonName, filename) {
@@ -290,6 +296,7 @@ async function desktopJourney() {
       selected: "10-guess-selected-desktop",
     },
   });
+  check("chat composer has no quick-chat suggestion chips", correct.starterChips === 0, `${correct.starterChips} found`);
   check("locked acknowledgement is shown before the reveal", correct.sawLocked, correct.sawLocked ? "" : "stage not observed");
   check("correct reveal copy (AI)", /You saw right through it\./.test(correct.revealText), correct.revealText.split("\n").slice(0, 3).join(" | "));
   check("reveal shows both truth and guess", /partner: AI/i.test(correct.revealText) && /90%/.test(correct.revealText));

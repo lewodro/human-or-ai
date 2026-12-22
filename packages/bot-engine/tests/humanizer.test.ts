@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Rng } from "../src/rng";
 import { createPersona } from "../src/persona";
 import { humanize, sanitize, capWords } from "../src/humanizer";
+import { incomingTone } from "../src/replyStyle";
 
 function persona(seed = 7, difficulty: "easy" | "medium" | "hard" = "hard") {
   return createPersona({ seed, difficulty });
@@ -48,6 +49,55 @@ describe("humanizer", () => {
       humanize("honestly i think that is kind of weird, but also i get why people do it", p, new Rng(i)),
     );
     expect(results.some((r) => r.stats.split)).toBe(true);
+  });
+
+  it("never forces slang into a reply, even if a persona carries slang data", () => {
+    const p = persona(7, "hard");
+    p.style.slang = ["gezellig"];
+    p.style.typoRate = 0;
+    p.style.emojiRate = 0;
+    p.style.avgWords = 5;
+    for (let seed = 1; seed <= 40; seed++) {
+      const out = humanize("yeah that is true", p, new Rng(seed)).messages.join(" ").toLowerCase();
+      expect(out).not.toContain("gezellig");
+    }
+  });
+
+  it("drops assistant-style phrases and falls back to a human line", () => {
+    const p = persona(7, "hard");
+    p.style.typoRate = 0;
+    p.style.emojiRate = 0;
+    for (const leak of [
+      "How can I help you today?",
+      "I'd be happy to help with that!",
+      "Great question, let me explain everything.",
+      "Hope this helps!",
+    ]) {
+      const out = humanize(leak, p, new Rng(2)).messages.join(" ").toLowerCase();
+      expect(out).not.toMatch(/how can i help|happy to help|great question|hope this helps/);
+      expect(out.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("mirrors the player's casing and punctuation when tone is provided", () => {
+    const p = persona(7, "hard");
+    p.style.lowercase = false;
+    p.style.punctuation = "normal";
+    p.style.typoRate = 0;
+    p.style.emojiRate = 0;
+    p.style.slang = [];
+
+    const casual = humanize("Yeah That Is True.", p, new Rng(1), { mirror: incomingTone("hii whats up") });
+    expect(casual.messages.join(" ")).toBe("yeah that is true");
+
+    // A persona that usually lowercases still respects a player who uses normal casing.
+    const lower = persona(7, "hard");
+    lower.style.lowercase = true;
+    lower.style.typoRate = 0;
+    lower.style.emojiRate = 0;
+    lower.style.slang = [];
+    const proper = humanize("Hey There", lower, new Rng(2), { mirror: incomingTone("Hello, how are you?") });
+    expect(proper.messages.join(" ")).toBe("Hey There");
   });
 
   it("lowercases when the persona texts in lowercase", () => {

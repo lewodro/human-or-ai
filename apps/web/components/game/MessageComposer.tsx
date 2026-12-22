@@ -3,24 +3,16 @@
 import { useEffect, useRef } from "react";
 import { ArrowUp } from "lucide-react";
 
-const STARTERS = [
-  "What's something weird that happened to you recently?",
-  "What's your most unpopular opinion?",
-  "Describe your day in three words.",
-];
-
 export function MessageComposer({
   value,
   onChange,
   onSend,
   disabled,
-  showStarters,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSend: (value: string) => void;
   disabled?: boolean;
-  showStarters?: boolean;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
@@ -39,20 +31,6 @@ export function MessageComposer({
 
   return (
     <div className="safe-bottom border-t border-line bg-surface px-3 pt-2.5 sm:px-4">
-      {showStarters && (
-        <div className="composer-starters no-scrollbar mb-2 flex gap-2 overflow-x-auto">
-          {STARTERS.map((starter) => (
-            <button
-              key={starter}
-              type="button"
-              onClick={() => onChange(starter)}
-              className="shrink-0 rounded-full border border-line px-3 py-1.5 text-[11px] text-muted transition-colors hover:border-ink/40 hover:text-ink"
-            >
-              {starter}
-            </button>
-          ))}
-        </div>
-      )}
       <form onSubmit={submit} className="flex items-end gap-2">
         <label htmlFor="composer" className="sr-only">
           Message the stranger

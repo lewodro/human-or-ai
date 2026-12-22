@@ -21,14 +21,19 @@
 
 - [x] Next.js 15 App Router + React 19 + TypeScript + Tailwind CSS v4
 - [x] Seeded persona generation, including dull/low-effort and guarded people
-- [x] Real LLM replies via Cloudflare Workers AI (`AI` binding, default
-      `@cf/meta/llama-3.1-8b-instruct-fp8-fast`), DeepSeek, OpenAI, OpenRouter, Groq, any
-      OpenAI-compatible endpoint, or Ollama — with a persona-aware fallback when no model is
-      configured or the provider fails
-- [x] Humanizer: typos, style, slang, 😭-only emoji, splits, length caps, AI-leak guard
+- [x] Grounded persona templates: pool of 12 regular-person situations sampled fresh every AI
+      round (college student, office worker, casual gamer, commuter, waiting in line, …) with
+      consistent job/age/mood; no forced slang injection
+- [x] Real LLM replies via DeepSeek Chat (`DEEPSEEK_API_KEY`, preferred when set, `max_tokens`
+      60, 8-message history window, compact prompt, dynamic opener), Cloudflare Workers AI
+      (`AI` binding fallback), OpenAI, OpenRouter, Groq, any OpenAI-compatible endpoint, or
+      Ollama — with a persona-aware fallback when no model is configured or the provider fails
+- [x] Humanizer: tone mirroring, typos, style, 😭-only emoji, splits, length caps, AI/assistant-leak
+      guard; no slang injection
 - [x] Latency/typing plan with pauses, retyping, and distraction; model latency compensated
-- [x] Conversation memory (10-line prompt transcript + 20 chat turns) and in-character
-      adversarial handling; memory serializes across Durable Object RPC/storage
+      with a 0.55–1.6s length-scaled minimum post-response pause
+- [x] Conversation memory: full transcript in store, last 8 messages sent as the sliding window;
+      in-character adversarial handling; memory serializes across Durable Object RPC/storage
 - [x] Difficulty tiers from recent accuracy, starting new players on `hard` (medium typo/emoji
       dampening raised to 0.8 / 0.9)
 - [x] 60-second round, vote + confidence slider, reveal with tells
@@ -37,9 +42,10 @@
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 125 unit tests (shared 8, bot-engine 57, web 60)
-- [x] Playwright verification suite: 130 checks (production build, local Workers runtime with
-      real Durable Object, live Worker)
+- [x] 138 unit tests (shared 8, bot-engine 66, web 64)
+- [x] Playwright verification suite: 131 checks (production build / local Workers runtime with
+      real Durable Object; live Worker was verified at 130 checks before the quick-chat removal
+      added the 131st check)
 
 ## (b) Human matchmaking — live in the web app
 
@@ -101,9 +107,18 @@ to it.
       server log records provider per AI turn and fallback reason
 - [x] Live at `https://human-or-ai.phase-twine.workers.dev` on temporary Cloudflare preview
       account `Phase Twine`; claim URL printed by `wrangler deploy --temporary` (60 min from creation)
-- [x] Live verification: 20/20 DO smoke checks, Workers AI replies confirmed via `wrangler tail`
-      (`provider: workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast`, DO execution, 0 exceptions),
-      live pages, `/api/og` PNG, canonical `/r` metadata, 130/130 Playwright checks
+- [x] Live verification (pre-DeepSeek/quick-chat revision): 20/20 DO smoke checks, Workers AI
+      replies confirmed via `wrangler tail` (`provider: workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast`,
+      DO execution, 0 exceptions), live pages, `/api/og` PNG, canonical `/r` metadata, 130/130
+      Playwright checks
+- [x] Quick-chat starter chips removed from the chat composer (plain message box only)
+- [x] DeepSeek Chat provider preferred when `DEEPSEEK_API_KEY` is set; provider priority and
+      fallback unit-tested (138 tests) and verified with a local Worker + mock DeepSeek endpoint
+- [x] Revision `594798f5` deployed to `https://human-or-ai.phase-twine.workers.dev`; 131/131
+      browser checks passed locally on the Workers runtime, live smoke passed 5/5 (no quick-chat
+      chips, subtle opener, Workers AI reply) — live still uses Workers AI until the secret is added
+- [ ] Add `DEEPSEEK_API_KEY` to the live Worker (`npx wrangler secret put DEEPSEEK_API_KEY`, then
+      redeploy) and re-run the 131-check live browser suite
 - [ ] Claim the temporary account (or deploy to your own account) and attach a permanent domain
 - [ ] Move rate limits/token budgets into shared storage; scheduled 30-day retention cleanup
 

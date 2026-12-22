@@ -33,6 +33,7 @@
   },
   "vars": {
     "SEED_DEMO": "false",
+    "LLM_MAX_TOKENS": "60",
     "WORKERS_AI_MODEL": "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
   },
   "observability": {

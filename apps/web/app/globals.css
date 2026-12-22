@@ -378,8 +378,7 @@
     max-height: none;
   }
 
-  .composer-hint,
-  .composer-starters {
+  .composer-hint {
     display: none !important;
   }
 }

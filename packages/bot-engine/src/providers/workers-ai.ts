@@ -57,7 +57,7 @@ export class WorkersAIProvider implements LlmProvider {
     this.model = opts.model ?? DEFAULT_MODEL;
     this.name = `workers-ai:${this.model}`;
     this.timeoutMs = opts.timeoutMs ?? 8000;
-    this.maxTokens = opts.maxTokens ?? 140;
+    this.maxTokens = opts.maxTokens ?? 60;
   }
 
   async complete(request: CompletionRequest): Promise<string> {

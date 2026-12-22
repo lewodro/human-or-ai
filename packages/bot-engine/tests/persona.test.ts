@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Rng } from "../src/rng";
-import { createPersona, personaProfileKey } from "../src/persona";
+import { createPersona, PERSONA_TEMPLATES, personaProfileKey } from "../src/persona";
 
 describe("persona generator", () => {
   it("is deterministic per seed", () => {
@@ -33,6 +33,21 @@ describe("persona generator", () => {
       expect(p.wpm).toBeGreaterThan(0);
       expect(p.countryCode).toMatch(/^[A-Z]{2}$/);
       expect(personaProfileKey(p)).toBe(`${p.archetype}:medium`);
+    }
+  });
+
+  it("randomly assigns a grounded regular-person situation with no forced slang", () => {
+    const personas = Array.from({ length: 120 }, (_, seed) => createPersona({ seed, difficulty: "hard" }));
+    expect(PERSONA_TEMPLATES.length).toBeGreaterThanOrEqual(8);
+    expect(new Set(personas.map((p) => p.situation)).size).toBeGreaterThanOrEqual(8);
+    for (const p of personas) {
+      expect(p.situation).toBeTruthy();
+      expect(p.style.slang).toEqual([]);
+      expect(p.facts.length).toBeGreaterThanOrEqual(3);
+      const template = PERSONA_TEMPLATES.find((t) => t.situation === p.situation)!;
+      expect(template.jobs).toContain(p.job);
+      expect(p.age).toBeGreaterThanOrEqual(template.age[0]);
+      expect(p.age).toBeLessThanOrEqual(template.age[1]);
     }
   });
 

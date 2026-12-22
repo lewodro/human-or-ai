@@ -1,20 +1,26 @@
 import type { Difficulty, LatencyPlan, Persona, Tell, TurnMessage } from "@hoa/shared";
 import { adversarialGuidance, detectAdversarial, type AdversarialHit } from "./adversarial";
 import { scriptedReply } from "./fallback";
-import { humanize, sanitize, type HumanizedReply } from "./humanizer";
+import { humanize, sanitize, hasAiLeak, type HumanizedReply } from "./humanizer";
 import { planLatency, planOpeningLatency } from "./latency";
 import { ConversationMemory } from "./memory";
-import { openingLine, buildSystemPrompt } from "./prompt";
+import { openingLine, buildOpeningPrompt, buildSystemPrompt } from "./prompt";
 import { CannedProvider } from "./providers/canned";
 import type { LlmProvider } from "./providers/types";
 import {
   askedQuestion,
   incomingBudget,
+  incomingTone,
   replyWordBudget,
   tameTrailingQuestion,
   type ChatLine,
 } from "./replyStyle";
 import { Rng } from "./rng";
+
+/** Only the last 8 chat lines are sent to the model (roughly 4 exchanges). */
+export const HISTORY_WINDOW = 8;
+/** Short replies only — real people don't write essays in a 60-second chat. */
+const DEFAULT_MAX_TOKENS = 60;
 
 export interface BotTurn {
   messages: TurnMessage[];
@@ -41,11 +47,11 @@ export interface BotEngineOptions {
  * the client's typing indicator still lands at a believable total pace instead of
  * stacking "model latency + full typing time".
  */
-export function compensateLatency(plan: LatencyPlan, elapsedMs: number): LatencyPlan {
+export function compensateLatency(plan: LatencyPlan, elapsedMs: number, replyText = ""): LatencyPlan {
   const elapsed = Math.max(0, Math.round(elapsedMs));
   if (elapsed <= 0) return plan;
   let left = elapsed;
-  const beforeMs = Math.max(0, plan.beforeMs - left);
+  let beforeMs = Math.max(0, plan.beforeMs - left);
   left = Math.max(0, left - plan.beforeMs);
   const segments = plan.segments.map((segment) => {
     const keepRatio = 0.15;
@@ -54,7 +60,17 @@ export function compensateLatency(plan: LatencyPlan, elapsedMs: number): Latency
     left -= cut;
     return { ...segment, durationMs: Math.max(1, Math.round(segment.durationMs - cut)) };
   });
-  const totalMs = beforeMs + segments.reduce((sum, s) => sum + s.durationMs, 0);
+  let totalMs = beforeMs + segments.reduce((sum, s) => sum + s.durationMs, 0);
+
+  // Even after a slow model call, leave a short human pause scaled to reply length so
+  // replies never pop in the instant the API returns (about 0.55–1.6s).
+  if (replyText) {
+    const minDelay = Math.min(1600, Math.max(550, 380 + replyText.length * 22));
+    if (totalMs < minDelay) {
+      beforeMs += minDelay - totalMs;
+      totalMs = beforeMs + segments.reduce((sum, s) => sum + s.durationMs, 0);
+    }
+  }
   return { beforeMs, segments, totalMs };
 }
 
@@ -75,28 +91,66 @@ export class BotEngine {
 
   constructor(opts: BotEngineOptions) {
     this.provider = opts.provider;
-    this.maxTokens = opts.maxTokens ?? 140;
+    this.maxTokens = opts.maxTokens ?? DEFAULT_MAX_TOKENS;
     this.temperature = opts.temperature ?? 0.95;
     this.timeoutMs = opts.timeoutMs ?? 8000;
     this.onAdversarial = opts.onAdversarial;
   }
 
+  /**
+   * Opening message. When a real model is configured it writes the first line too (tiny
+   * token cap), so the round doesn't start with an obviously scripted greeting; any
+   * failure falls back to a subtle seeded opener.
+   */
   async opening(input: {
     persona: Persona;
     difficulty: Difficulty;
     rng: Rng;
     memory?: ConversationMemory;
   }): Promise<BotTurn> {
-    const text = openingLine(input.persona);
-    const reply = humanize(text, input.persona, input.rng, { maxWords: 8 });
-    const messages: TurnMessage[] = reply.messages.map((message) => ({
-      text: message,
-      latency: planOpeningLatency(input.persona, message, input.difficulty, input.rng),
-    }));
+    const startedAt = Date.now();
+    let raw = "";
+    let providerName = "scripted";
+
+    if (this.provider.name !== "canned") {
+      try {
+        raw = await this.provider.complete({
+          system: buildOpeningPrompt(input.persona),
+          messages: [{ role: "user", content: "Write the first message." }],
+          maxTokens: Math.min(this.maxTokens, 20),
+          temperature: this.temperature,
+          timeoutMs: Math.min(this.timeoutMs, 5000),
+        });
+        providerName = this.provider.name;
+      } catch (error) {
+        console.warn(
+          `[bot-engine] ${this.provider.name} opening failed, using scripted opener: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+        providerName = "fallback";
+      }
+    }
+
+    const cleaned = sanitize(raw);
+    if (!cleaned || hasAiLeak(cleaned)) {
+      raw = openingLine(input.persona);
+      providerName = providerName === "fallback" ? "fallback" : "scripted";
+    } else {
+      raw = cleaned;
+    }
+
+    const reply = humanize(raw, input.persona, input.rng, { maxWords: 6 });
+    const elapsedMs = Date.now() - startedAt;
+    const messages: TurnMessage[] = reply.messages.map((message, index) => {
+      let latency = planOpeningLatency(input.persona, message, input.difficulty, input.rng);
+      if (index === 0) latency = compensateLatency(latency, elapsedMs, message);
+      return { text: message, latency };
+    });
     for (const message of messages) input.memory?.add("partner", message.text);
     return {
       messages,
-      provider: "scripted",
+      provider: providerName,
       adversarial: [],
       stats: reply.stats,
     };
@@ -122,22 +176,22 @@ export class BotEngine {
     const lastPartnerAsked = askedQuestion(lastPartner);
     const turnNumber = allLines.length;
     const guide = incomingBudget(input.playerText);
+    const tone = incomingTone(input.playerText);
     const maxWords = replyWordBudget(input.persona, guide);
 
     const system = buildSystemPrompt({
       persona: input.persona,
-      memorySummary: input.memory.summary(),
+      tone,
       adversarialGuidance: adversarialGuidance(hits),
       guide,
     });
 
-    // Give the model the recent conversation as real chat turns as well as the summary.
-    const chatHistory = historyLines
-      .slice(-20)
-      .map((line) => ({
-        role: line.role === "player" ? ("user" as const) : ("assistant" as const),
-        content: line.text,
-      }));
+    // Compact sliding window of the most recent chat lines (sent separately from the
+    // system prompt so recent messages are never duplicated).
+    const chatHistory = historyLines.slice(-HISTORY_WINDOW).map((line) => ({
+      role: line.role === "player" ? ("user" as const) : ("assistant" as const),
+      content: line.text,
+    }));
 
     let raw = "";
     let providerName = this.provider.name;
@@ -185,7 +239,7 @@ export class BotEngine {
       providerName = providerName === this.provider.name ? "scripted" : providerName;
     }
 
-    const reply: HumanizedReply = humanize(raw, input.persona, input.rng, { maxWords });
+    const reply: HumanizedReply = humanize(raw, input.persona, input.rng, { maxWords, mirror: tone });
 
     const messages: TurnMessage[] = reply.messages.map((message, index) => {
       let latency: LatencyPlan = planLatency({
@@ -196,8 +250,9 @@ export class BotEngine {
         rng: input.rng,
         continuation: index > 0,
       });
-      // The model call already used part of the wall-clock wait; shorten the client plan.
-      if (index === 0) latency = compensateLatency(latency, elapsedMs);
+      // The model call already used part of the wall-clock wait; shorten the client plan
+      // (keeping a small length-scaled pause so replies never appear instantly).
+      if (index === 0) latency = compensateLatency(latency, elapsedMs, message);
       input.memory.add("partner", message);
       return { text: message, latency };
     });

@@ -1,5 +1,6 @@
 import type { Persona } from "@hoa/shared";
 import { Rng } from "./rng";
+import type { IncomingTone } from "./replyStyle";
 
 export interface HumanizedReply {
   messages: string[];
@@ -12,7 +13,11 @@ export interface HumanizedReply {
 }
 
 const AI_LEAK =
-  /\b(as an ai|as a language model|i'?m an ai|i am an ai|i'?m a language model|openai|deepseek|llama|anthropic|i don'?t have feelings|as a bot)\b/i;
+  /\b(as an ai|as a language model|i'?m an ai|i am an ai|i'?m a language model|openai|deepseek|llama|anthropic|i don'?t have feelings|as a bot|how can i (?:help|assist)|happy to help|glad to help|i'?m here to help|let me know if (?:you|there)|feel free to ask|hope (?:this|that) helps|great question)\b/i;
+
+export function hasAiLeak(text: string): boolean {
+  return AI_LEAK.test(text);
+}
 
 const FALLBACKS = {
   low: ["lol idk", "yeah probably", "wait what", "hmm true"],
@@ -102,25 +107,32 @@ export function capWords(text: string, maxWords: number): string {
     .trim();
 }
 
-function applyStyle(text: string, persona: Persona, rng: Rng): string {
+function applyStyle(
+  text: string,
+  persona: Persona,
+  rng: Rng,
+  mirror?: Pick<IncomingTone, "allLowercase" | "unpunctuated">,
+): string {
   const style = persona.style;
   let t = text;
 
-  if (style.lowercase) {
+  // Mirroring wins over the persona's default casing/punctuation so a proper-typing
+  // player doesn't suddenly get lowercased tiny-text back (and vice versa).
+  const forceLowercase = mirror ? mirror.allLowercase : style.lowercase;
+  const punctuation = mirror ? (mirror.unpunctuated ? "minimal" : "normal") : style.punctuation;
+
+  if (forceLowercase) {
     t = t.replace(/\bI\b/g, "i").replace(/\bI'm\b/g, "i'm").replace(/\bI've\b/g, "i've").toLowerCase();
   }
 
-  if (style.punctuation === "minimal") {
+  if (punctuation === "minimal") {
     t = t.replace(/\.+(?=\s|$)/g, "").replace(/!{2,}/g, "!").replace(/,/g, "");
-  } else if (style.punctuation === "expressive" && rng.chance(0.35)) {
+  } else if (punctuation === "expressive" && rng.chance(0.35)) {
     t = t.replace(/\.(?=\s|$)/, rng.pick(["...", "!", "!!"]));
   }
 
-  if (style.slang.length > 0 && rng.chance(0.22)) {
-    const slang = rng.pick(style.slang);
-    t = rng.chance(0.5) ? `${t} ${slang}` : `${slang} ${t}`;
-  }
-
+  // Slang is intentionally never injected: random country-specific words read as
+  // caricatures ("gezellig nm u huh"). Tone mirroring + the model handle vocabulary.
   return t.replace(/\s+/g, " ").trim();
 }
 
@@ -182,7 +194,7 @@ export function humanize(
   raw: string,
   persona: Persona,
   rng: Rng,
-  opts: { maxWords?: number } = {},
+  opts: { maxWords?: number; mirror?: Pick<IncomingTone, "allLowercase" | "unpunctuated"> } = {},
 ): HumanizedReply {
   const maxWords = opts.maxWords ?? Math.max(6, Math.min(30, Math.round(persona.style.avgWords * 1.3)));
   let text = capWords(stripOtherEmojis(sanitize(raw)), maxWords);
@@ -191,7 +203,7 @@ export function humanize(
     text = rng.pick(FALLBACKS[persona.style.effort]);
   }
 
-  text = applyStyle(text, persona, rng);
+  text = applyStyle(text, persona, rng, opts.mirror);
 
   const typo = applyTypos(text, persona.style.typoRate, rng);
   let typos = typo.count;

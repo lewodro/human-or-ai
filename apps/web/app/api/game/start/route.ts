@@ -29,9 +29,17 @@ export async function POST(): Promise<NextResponse> {
   });
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const persona = createPersona({ seed, difficulty });
+  const memory = new ConversationMemory(persona.facts);
+
+  // Generate the opening before the clock starts, so model latency never eats round time.
+  const opening = await (await getEngine()).opening({
+    persona,
+    difficulty,
+    rng: new Rng(seed),
+    memory,
+  });
   const startedAt = Date.now();
   const endsAt = startedAt + DURATION_MS;
-  const memory = new ConversationMemory(persona.facts);
 
   const match = await store.createMatch({
     sessionId: session.id,
@@ -44,13 +52,6 @@ export async function POST(): Promise<NextResponse> {
     memory,
   });
 
-  const opening = await (await getEngine()).opening({
-    persona,
-    difficulty,
-    rng: new Rng(seed),
-    memory,
-  });
-
   for (const message of opening.messages) {
     await store.addMessage(match.id, {
       side: "partner",
@@ -58,12 +59,20 @@ export async function POST(): Promise<NextResponse> {
       meta: {
         latencyMs: message.latency.totalMs,
         words: message.text.split(/\s+/).filter(Boolean).length,
-        provider: "scripted",
+        provider: opening.provider,
       },
     });
   }
   // The opening line was appended to the conversation memory above.
   await store.updateMatchProgress(match.id, { memory });
+  console.log(
+    JSON.stringify({
+      event: "bot_opening",
+      matchId: match.id,
+      provider: opening.provider,
+      situation: persona.situation ?? null,
+    }),
+  );
 
   await store.recordEvent("game_started", {
     matchId: match.id,
