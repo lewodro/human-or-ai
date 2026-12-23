@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.pages.dev";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.lastseat.ing";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();

@@ -5,7 +5,7 @@ import { shareHook, sharedFromQuery, sharedPath, shareVerdict, sharedToQuery } f
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const FALLBACK_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.pages.dev").replace(/\/+$/, "");
+const FALLBACK_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.lastseat.ing").replace(/\/+$/, "");
 
 /** Use the actual request origin so links work on workers.dev, previews and custom domains. */
 async function requestOrigin(): Promise<string> {

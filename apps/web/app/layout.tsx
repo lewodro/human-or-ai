@@ -7,7 +7,7 @@ import { ThemeProvider } from "@/components/ThemeProvider";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteHeader } from "@/components/site/SiteHeader";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.pages.dev";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.lastseat.ing";
 const TITLE = "Human or AI? Can you tell who's real?";
 const DESCRIPTION =
   "Chat with a stranger for 60 seconds. Then guess whether they're human or AI. Free to play, no account needed.";

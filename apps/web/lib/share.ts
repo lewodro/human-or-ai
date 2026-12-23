@@ -1,6 +1,6 @@
 import type { RevealPayload } from "@hoa/shared";
 
-const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.pages.dev";
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.lastseat.ing";
 
 export function buildShareText(reveal: Omit<RevealPayload, "shareText">): string {
   const verdict = reveal.correct ? "called it" : "got fooled";

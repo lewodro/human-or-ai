@@ -23,14 +23,25 @@ which tells gave it away (or didn't), and how your instincts move your rating.
 
 No account. No download. Free to play. 18+.
 
-> **Live beta:** **https://human-or-ai.phase-twine.workers.dev**
+> **Live beta:** **https://humanorai.lastseat.ing**
 >
-> Deployed on **Cloudflare Workers** (not Pages — see [Deployment](#deployment)) with real
-> **Workers AI** replies and game state in a **Durable Object**, so rounds keep working across
-> isolates and restarts. The host is on a **temporary Cloudflare preview account** that must be
-> claimed within 60 minutes of deployment (Wrangler prints the claim URL); after that, redeploy
-> with `--temporary` for a fresh account or use your own Cloudflare login. Full steps are in
+> Also reachable at **https://humanorai-game.pages.dev** (Pages front door) and
+> **https://human-or-ai.humanorai.workers.dev**.
+>
+> Deployed on the owner's **Cloudflare Workers** account (not Pages-native — see
+> [Deployment](#deployment)) with real **Workers AI** replies and game state in a **Durable
+> Object**, so rounds keep working across isolates and restarts. The primary custom domain is
+> `humanorai.lastseat.ing` on the existing `lastseat.ing` zone; `humanorai-game.pages.dev` is a
+> thin Pages Function proxy to the Worker. Exact `humanorai.pages.dev` is already taken
+> globally, and `humanorai.workers.dev` is not assignable because Workers URLs are always
+> `<worker>.<account-subdomain>.workers.dev`. Full steps are in
 > [`docs/deployment.md`](docs/deployment.md).
+>
+> ⚠️ **Workers Free CPU limit:** the account is currently on the free plan (10 ms CPU per
+> request). Next.js SSR, `/api/og` and Durable Object work exceed that once Cloudflare's brief
+> overrun slack is used up, producing **503 `error code: 1102`**. The deployment and smoke tests
+> work, but for reliable X traffic upgrade to **Workers Paid ($5/month)** — CPU becomes 30 s per
+> request and no code changes are needed.
 
 ---
 
@@ -161,8 +172,8 @@ Every round is scored and rated server-side, and your result becomes a shareable
 - Copy text (hook + quote + link), copy link, native share sheet where supported, and a prefilled
   X/Twitter intent.
 - Share and metadata URLs use the current origin in the browser; on the server they use
-  `NEXT_PUBLIC_APP_URL` (code default `https://humanorai.pages.dev`; the live Worker is built
-  with `NEXT_PUBLIC_APP_URL=https://human-or-ai.phase-twine.workers.dev`).
+  `NEXT_PUBLIC_APP_URL` (code default `https://humanorai.lastseat.ing`; the live Worker is
+  built with the same origin).
 
 ### Rankings & stats
 - **Leaderboard** with All time, This week, and My country tabs, anonymous handles, and honest
@@ -345,7 +356,7 @@ imported into client components. On Cloudflare, `AI`, `ASSETS`, and `GAME_WORLD`
 | `LLM_TIMEOUT_MS` / `LLM_MAX_TOKENS` | `8000` / `60` | web / Worker var | Per-reply guardrails; 60 output tokens keeps replies to one short line (openers use 20, history window is 8 messages) |
 | `DAILY_TOKEN_BUDGET` | `2000000` | web | Global daily token cap (in-process per isolate) |
 | `DAILY_TOKEN_BUDGET_PER_IP` | `200000` | web | Per-IP daily token cap (in-process per isolate) |
-| `NEXT_PUBLIC_APP_URL` | code default `https://humanorai.pages.dev`; `.env.example` sets `http://localhost:3000`; live Worker built with `https://human-or-ai.phase-twine.workers.dev` | web | Canonical origin for metadata, sitemap, `/r` canonical + OG image URLs, server-side share links. Set it **at build time** to the public origin or X cards point at the wrong host |
+| `NEXT_PUBLIC_APP_URL` | code default `https://humanorai.lastseat.ing`; `.env.example` sets `http://localhost:3000`; live Worker built with `https://humanorai.lastseat.ing` | web | Canonical origin for metadata, sitemap, `/r` canonical + OG image URLs, server-side share links. Set it **at build time** to the public origin or X cards point at the wrong host |
 | `ADMIN_TOKEN` | — | web | If set, gates `GET /api/analytics?token=…` |
 | `SEED_DEMO` | `false` in production unless set | web / Worker var | When `true` (or non-production unset), seeds demo leaderboard rows. `.env.example` copies `true` for local dev — the Worker sets `"false"` |
 | `NEXT_PUBLIC_WS_URL` / `WS_PORT` | `ws://localhost:8787` / `8787` | ws | Optional relay scaffold; unused by the web client (which uses `/api/match/queue`) |
@@ -387,7 +398,7 @@ BASE_URL=http://localhost:3001 pnpm test:e2e
 BASE_URL=http://localhost:3001 pnpm test:e2e
 
 # deployed site
-BASE_URL=https://human-or-ai.phase-twine.workers.dev pnpm test:e2e
+BASE_URL=https://humanorai.lastseat.ing pnpm test:e2e
 ```
 
 Useful env flags: `ONLY=desktop,mobile,dark` runs selected sections; `OUT_DIR=…` redirects
@@ -419,13 +430,14 @@ modules (`next/headers`) so they run without a Next.js runtime.
 [`scripts/shots.mjs`](scripts/shots.mjs) drives the real runtime over HTTP in headless Google
 Chrome — nothing is mocked. After the quick-chat removal and DeepSeek/persona changes, the suite
 passed **131/131 checks** against the local Cloudflare Workers runtime (real `GAME_WORLD`
-Durable Object) in **191.5s** on 2026-12-22. The live Worker at
-`https://human-or-ai.phase-twine.workers.dev` was verified at **130/130 in 226s** on the
-preceding revision; [`docs/verification-report.json`](docs/verification-report.json) holds that
-live run. This revision (`594798f5`) was then deployed there and passed a live smoke check
-(5/5: landing/metadata, OG PNG, no quick-chat chips, subtle opener “hey”, brief Workers AI
-reply); add `DEEPSEEK_API_KEY` and re-run the full suite against your deployment to exercise
-131/131 live.
+Durable Object) in **191.5s** on 2026-12-22. On the production Workers **Free** account
+(`https://humanorai-game.pages.dev` → `https://humanorai.lastseat.ing`) the same suite passed
+**58 checks** before the 10 ms CPU limit started returning `503 error code: 1102` (see
+[Deployment](#deployment)); the earlier temporary preview account passed 130/130 on the previous
+revision, recorded in [`docs/verification-report.json`](docs/verification-report.json). Smoke
+checks on production (landing, `/r` + canonical, `/api/og` PNG, no quick-chat chips, subtle
+opener, AI reply, vote + reveal) passed before throttling. Upgrading to Workers Paid clears the
+CPU limit and lets the full 131-check live run finish.
 
 What it covers:
 
@@ -623,28 +635,40 @@ delta    = round(32 × (actual − expected))
 
 ## Deployment
 
-**Live beta:** https://human-or-ai.phase-twine.workers.dev
+**Live:** https://humanorai.lastseat.ing
 
-- **Cloudflare Workers, not Pages.** Dynamic Next.js on Cloudflare Pages is deprecated; the app
-  is built with `@opennextjs/cloudflare` and served by a Worker (custom entry
-  `apps/web/worker.ts` plus `wrangler.jsonc`). A `.workers.dev` hostname is used instead of
-  `.pages.dev`.
+- **Primary host:** a Cloudflare Worker (`human-or-ai`) on the owner's account, built with
+  `@opennextjs/cloudflare` and a custom entry (`apps/web/worker.ts` + `wrangler.jsonc`), routed
+  through the custom domain `humanorai.lastseat.ing` (zone `lastseat.ing`).
+- **Other live URLs:**
+  - `https://humanorai-game.pages.dev` — a Cloudflare Pages project with a tiny `_worker.js`
+    proxy Function that forwards every request to the Worker (so the app runs under a
+    `pages.dev` hostname for X without rewriting it for Pages).
+  - `https://human-or-ai.humanorai.workers.dev` — the Worker's free `workers.dev` URL.
+- **Why not `humanorai.pages.dev`?** That exact Pages subdomain is already taken by another
+  Cloudflare account, so the Pages project name `humanorai` gets a random suffix. Project
+  `humanorai-game` was free and gets `humanorai-game.pages.dev`.
+- **Why not `humanorai.workers.dev`?** Workers URLs always have three labels:
+  `<worker>.<account-subdomain>.workers.dev`. The two-label host isn't assignable.
 - **Shared state:** a single SQLite-backed `GameWorld` Durable Object (binding `GAME_WORLD`,
   migration `v1`) owns sessions, matches, the human queue, votes, ratings, reports, and
   analytics. Route handlers get a fresh stub per request; state survives eviction and redeploys.
 - **Real AI:** DeepSeek (`deepseek-chat`) is preferred when `DEEPSEEK_API_KEY` is set as a
-  Worker secret; otherwise the `AI` binding powers `WorkersAIProvider` as a no-key fallback.
-  Both use the same compact prompt, 8-message window, 60-token cap, dynamic opener, humanizer,
-  and scripted fallback. To activate DeepSeek on the deployed Worker:
-  `cd apps/web && npx wrangler secret put DEEPSEEK_API_KEY`, then redeploy with your normal
-  account login (secrets survive subsequent deploys).
-- **Temporary preview account:** the current live host was deployed with
-  `OPEN_NEXT_DEPLOY=true wrangler deploy --temporary` because no Cloudflare credentials were
-  configured. Wrangler prints a claim URL valid for **60 minutes**; claim it to keep the account,
-  or run `npx wrangler login` and `pnpm --filter @hoa/web deploy:cf` to deploy to your own
-  account (then point `NEXT_PUBLIC_APP_URL` at your origin/domain and rebuild).
-- **Free plan:** runs within Workers/DO/Workers AI free allocations for light traffic. Workers AI
-  has a daily free neuron allowance; check current Cloudflare limits before sharing widely.
+  Worker secret; otherwise the `AI` binding powers `WorkersAIProvider` as a no-key fallback
+  (currently the live site uses Workers AI until a DeepSeek secret is added). Both use the same
+  compact prompt, 8-message window, 60-token cap, dynamic opener, humanizer, and scripted
+  fallback. To activate DeepSeek on the deployed Worker:
+  `cd apps/web && npx wrangler login`, `npx wrangler secret put DEEPSEEK_API_KEY`, then
+  `pnpm --filter @hoa/web deploy:cf` (secrets survive subsequent deploys).
+- **Workers Free CPU limit (current blocker):** the account is on Workers Free, which allows
+  **10 ms CPU per request** (brief overruns get some slack, then Cloudflare terminates requests
+  with `503 error code: 1102`). Observed live: normal pages, AI rounds, custom domain, `/api/og`,
+  voting and the Pages front door all worked initially, then the Worker started returning 1102
+  under sustained use (the live browser suite passed 58 checks before the CPU throttle hit `/api/og`
+  and a page load). **Workers Paid is $5/month** and raises CPU to 30 seconds per request
+  (configurable up to 5 minutes) with no code change — see
+  [Workers plans](https://dash.cloudflare.com/8e4fd490f31854bf0285b9c9d1bee4fa/workers-and-pages/plans).
+  Workers AI still has a free daily neuron allowance; check Cloudflare limits before sharing widely.
 - **Node host:** any long-lived Node server still works with `pnpm build && pnpm start`, but uses
   the in-process store (state resets on restart, single instance only) and needs an external
   LLM key or the scripted fallback.
@@ -669,18 +693,16 @@ Full commands, bindings, storage layout, rollback, and the pre-launch checklist 
   Workers, matches are capped at 300 (oldest evicted and deleted from DO storage) and votes at
   5,000, but no scheduled 30-day deletion job runs yet. Add a DO alarm/cron cleanup before a
   full public launch.
-- **Temporary live account.** The current `.workers.dev` host is on a temporary preview account
-  that must be claimed within 60 minutes or expires; use your own Cloudflare account and domain
-  for anything permanent.
 - **Model quality depends on Workers AI / the configured provider.** If the model errors, times
   out, returns nothing, or repeats itself, replies fall back to the persona-aware scripted
-  engine — varied and specific, but less free-form than a real LLM.
+  engine — varied and specific, but less free-form than a real LLM. The live Worker is currently
+  on Workers AI because no dedicated `DEEPSEEK_API_KEY` secret has been added yet.
 - **Moderation is minimal.** A short word blocklist, link stripping, reporting, and rate limits.
   A public launch should add a real moderation service and human review of reports. This matters
   more now that two real people can talk to each other.
-- **Cloudflare free-plan CPU/limits were not stress-tested.** Response times and correctness
-  were verified, not sustained load. Free Workers have per-invocation CPU limits; the DO and
-  `/api/og` were exercised only at light concurrency.
+- **Workers Free CPU limit.** See [Deployment](#deployment): 10 ms CPU is not enough for
+  sustained Next.js SSR/OG traffic; the live account needs Workers Paid ($5/mo) for reliable
+  public traffic. The earlier temporary preview account did not show this limit.
 - **Performance/accessibility scores not measured.** The design targets WCAG 2.2 AA contrast,
   focus, reduced motion, and keyboard access, and was checked visually and via the Playwright
   suite, but no automated Lighthouse or axe run was recorded.
@@ -697,8 +719,9 @@ Full commands, bindings, storage layout, rollback, and the pre-launch checklist 
       (Cloudflare Durable Object `GameWorld` on Workers).
 - [x] Real human-vs-human matchmaking in the web app with a 4-second bot fallback.
 - [x] Cloudflare Workers deployment config (`@opennextjs/cloudflare`, `worker.ts`, `wrangler.jsonc`),
-      Workers AI provider, and a live beta deploy on a temporary preview account.
-- [ ] Claim/own-account permanent deploy + custom domain.
+      Workers AI provider, and live deploy on the owner's account.
+- [x] Permanent own-account deploy with custom domain `humanorai.lastseat.ing`, workers.dev URL,
+      and Pages front door `humanorai-game.pages.dev`.
 - [ ] Move rate limits and daily token budgets into shared storage (DO/Redis).
 - [ ] Scheduled 30-day log retention cleanup and report review workflow.
 - [ ] Push transport (WebSocket relay or SSE) and region/language matching for human pairs.

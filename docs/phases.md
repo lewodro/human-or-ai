@@ -105,21 +105,26 @@ to it.
 - [x] `/api/og` reads TTFs from `public/fonts` through the `ASSETS` binding on Workers
 - [x] Workers AI provider (`env.AI`) with request cache, timeout, and scripted fallback;
       server log records provider per AI turn and fallback reason
-- [x] Live at `https://human-or-ai.phase-twine.workers.dev` on temporary Cloudflare preview
-      account `Phase Twine`; claim URL printed by `wrangler deploy --temporary` (60 min from creation)
-- [x] Live verification (pre-DeepSeek/quick-chat revision): 20/20 DO smoke checks, Workers AI
-      replies confirmed via `wrangler tail` (`provider: workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast`,
+- [x] Live on the owner's Cloudflare account: primary custom domain
+      `https://humanorai.lastseat.ing` (zone `lastseat.ing`), Workers URL
+      `https://human-or-ai.humanorai.workers.dev`, and Pages front door
+      `https://humanorai-game.pages.dev` (`_worker.js` proxy to the Worker)
+- [x] Live verification (earlier temp revision): 20/20 DO smoke checks, Workers AI replies
+      confirmed via `wrangler tail` (`provider: workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast`,
       DO execution, 0 exceptions), live pages, `/api/og` PNG, canonical `/r` metadata, 130/130
       Playwright checks
 - [x] Quick-chat starter chips removed from the chat composer (plain message box only)
 - [x] DeepSeek Chat provider preferred when `DEEPSEEK_API_KEY` is set; provider priority and
       fallback unit-tested (138 tests) and verified with a local Worker + mock DeepSeek endpoint
-- [x] Revision `594798f5` deployed to `https://human-or-ai.phase-twine.workers.dev`; 131/131
-      browser checks passed locally on the Workers runtime, live smoke passed 5/5 (no quick-chat
-      chips, subtle opener, Workers AI reply) — live still uses Workers AI until the secret is added
+- [x] Production revision deployed to the owner's account (no temporary account), built with
+      `NEXT_PUBLIC_APP_URL=https://humanorai.lastseat.ing`; 131/131 browser checks passed on the
+      local Workers runtime; production smoke checks passed on the custom domain, workers.dev
+      and the Pages front door (`humanorai-game.pages.dev`)
+- [ ] Workers Free 10 ms CPU limit: production browser suite stopped at 58 passing checks with
+      `503 error code: 1102` once the free-plan CPU throttle kicked in. Upgrade to Workers Paid
+      ($5/mo, 30 s CPU) for reliable traffic — no code change needed.
 - [ ] Add `DEEPSEEK_API_KEY` to the live Worker (`npx wrangler secret put DEEPSEEK_API_KEY`, then
-      redeploy) and re-run the 131-check live browser suite
-- [ ] Claim the temporary account (or deploy to your own account) and attach a permanent domain
+      `pnpm --filter @hoa/web deploy:cf`) — live currently uses Workers AI
 - [ ] Move rate limits/token budgets into shared storage; scheduled 30-day retention cleanup
 
 ## (e) Quick mode — planned

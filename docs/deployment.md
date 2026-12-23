@@ -1,19 +1,22 @@
 # Deployment notes
 
-Live beta: **https://human-or-ai.phase-twine.workers.dev**
+**Live:** **https://humanorai.lastseat.ing** (primary custom domain)
+**Pages front door:** **https://humanorai-game.pages.dev**
+**Workers URL:** **https://human-or-ai.humanorai.workers.dev**
 
-> **Host:** Cloudflare Workers via [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare).
-> **Account:** temporary Cloudflare preview account `Phase Twine` created by
-> `wrangler deploy --temporary`. It must be claimed at the claim URL printed by Wrangler
-> within **60 minutes of creation**, or the deployment expires (after expiry the hostname
-> stops resolving; a new `--temporary` deploy creates a new account, hostname and claim URL).
-> To run it permanently, claim it or deploy to your own account (below).
+> **Host:** Cloudflare Workers (`human-or-ai`) via [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare)
+> on the owner's own Cloudflare account, with the custom domain `humanorai.lastseat.ing` attached
+> to the existing `lastseat.ing` zone. No temporary preview account is involved.
 >
-> **Not `pages.dev`:** Cloudflare's Pages adapter for dynamic Next.js
+> **Pages front door:** the Pages project `humanorai-game` is an advanced-mode Pages Function
+> (`_worker.js`) that proxies every request to the Worker. Exact `humanorai.pages.dev` is already
+> taken by another Cloudflare account (creating a project named `humanorai` gets a random suffix),
+> and `humanorai.workers.dev` is impossible because Workers URLs are always
+> `<worker>.<account-subdomain>.workers.dev`.
+>
+> **Why not Pages-native?** Cloudflare's Pages adapter for dynamic Next.js
 > (`@cloudflare/next-on-pages`) is deprecated, and static Pages uploads cannot run this app's
-> route handlers. The supported path is Workers, whose free hostname is `*.workers.dev`.
-> Getting a `*.pages.dev` name would require proxying Workers through a Pages project or
-> reworking every dynamic route for the legacy Pages adapter — not done or audited here.
+> route handlers or Durable Object class. Workers is the supported runtime; Pages is only a proxy.
 
 ## What runs on Cloudflare
 
@@ -119,7 +122,7 @@ Set `NEXT_PUBLIC_APP_URL` to the public origin. Next.js inlines `NEXT_PUBLIC_*` 
 it is the base for `/r` metadata, canonical URLs, sitemap/robots and server-side share text.
 
 ```bash
-export NEXT_PUBLIC_APP_URL=https://human-or-ai.phase-twine.workers.dev
+export NEXT_PUBLIC_APP_URL=https://humanorai.lastseat.ing
 ```
 
 ### Own Cloudflare account (permanent)
@@ -135,33 +138,58 @@ Or `pnpm --filter @hoa/web deploy:cf` (runs build + deploy). Wrangler applies th
 migration that creates the SQLite-backed `GameWorld` class on first deploy. Deploy again to
 update the Worker; DO storage is retained across deploys.
 
-For a custom domain, add it to the Worker in the Cloudflare dashboard (or `routes` in
-`wrangler.jsonc`) and rebuild with `NEXT_PUBLIC_APP_URL=https://your.domain`.
+For a custom domain, add it to the Worker in the Cloudflare dashboard (**Workers & Routes →
+human-or-ai → Settings → Domains & Routes → Add custom domain**) or via the API
+(`PUT /accounts/{account_id}/workers/domains` with `{ hostname, service, zone_id }`), then
+rebuild with `NEXT_PUBLIC_APP_URL=https://your.domain`.
 
-### Temporary preview account (how the live beta was deployed)
+The live Worker was deployed on 2026-12-22 with the account's Cloudflare MCP/API OAuth session
+instead of an interactive Wrangler login: the OpenNext assets were uploaded through the
+`workers/scripts/human-or-ai/assets-upload-session` + `workers/assets/upload` flow, then the
+bundled Worker was uploaded with `PUT /accounts/{account_id}/workers/scripts/human-or-ai`
+(`excludeScript=true&bindings_inherit=strict`) including the `v1` Durable Object migration,
+`ASSETS`, `AI`, `GAME_WORLD`, `WORKER_SELF_REFERENCE`, vars and observability. Normal Wrangler
+deploys do exactly the same thing.
 
-With no Cloudflare credentials, Wrangler can create a temporary preview account and print a
-claim URL:
+### Pages front door (`humanorai-game.pages.dev`)
+
+The Pages project `humanorai-game` runs an advanced-mode `_worker.js` proxy:
+
+```js
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const target = new URL(url.pathname + url.search, "https://humanorai.lastseat.ing");
+    const headers = new Headers(request.headers);
+    headers.delete("host");
+    const init = { method: request.method, headers, redirect: "manual" };
+    if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
+    return fetch(new Request(target.toString(), init));
+  },
+};
+```
+
+It was created as a Pages project with `POST /accounts/{account_id}/pages/projects` and deployed
+with `POST /accounts/{account_id}/pages/projects/humanorai-game/deployments` (multipart
+`manifest={}` + `_worker.js`). All game state, cookies, Durable Object and AI still run in the
+Worker; the Pages project is only a hostname front door. The Worker is built with the primary
+custom-domain origin, so canonical/OG URLs point to `humanorai.lastseat.ing` even when the page
+is opened via `pages.dev`.
+
+### Temporary preview account (optional fallback)
+
+With no Cloudflare credentials at all, Wrangler can create a temporary preview account:
 
 ```bash
 cd apps/web
-NEXT_PUBLIC_APP_URL=https://human-or-ai.phase-twine.workers.dev \
-  pnpm exec opennextjs-cloudflare build
 OPEN_NEXT_DEPLOY=true WRANGLER_HIDE_BANNER=true pnpm exec wrangler deploy --temporary
 ```
 
-Notes:
-
-- `OPEN_NEXT_DEPLOY=true` stops Wrangler from delegating `deploy` back to the OpenNext CLI,
-  which otherwise opens a remote proxy session and demands credentials before Wrangler even
-  sees `--temporary`.
-- The account and its claim link (valid **60 minutes** from account creation) are printed at
-  the top of the deploy output. Claiming turns it into a normal account you control; unclaimed
-  deployments expire. Re-running `--temporary` with an unexpired cached account reuses it (same
-  hostname and claim link); after expiry it creates a new account, hostname and claim link.
-- The hostname is assigned by Cloudflare (currently `human-or-ai.phase-twine.workers.dev`).
-- Treat this as a demo/beta host. For a real launch use your own account and domain, and set
-  `NEXT_PUBLIC_APP_URL` to that origin before building.
+The account and a claim link valid for **60 minutes** are printed; unclaimed deployments expire
+and their hostname stops resolving (a later `--temporary` deploy creates a new account/hostname).
+`OPEN_NEXT_DEPLOY=true` stops Wrangler from delegating to the OpenNext wrapper, which otherwise
+demands credentials before Wrangler sees `--temporary`. This is only for quick demos — the live
+site no longer uses it.
 
 ### Local Workers preview
 
@@ -199,25 +227,29 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
     second message returned HTTP 200 with a persona-aware fallback (`provider: "fallback"`) and
     logged `[bot-engine] deepseek failed, using scripted fallback`. No real DeepSeek API call
     was made here because no key is configured in this environment.
-- Live origin on the preceding revision (`https://human-or-ai.phase-twine.workers.dev`, 2026-12-22;
-  temporary preview account, claim window 60 minutes):
-  - **20/20** Durable Object smoke checks (AI round, duplicate `clientId` replay, memory
-    persistence across requests, vote/reveal, human queue pairing, cross-player messages and
-    typing signals, both human votes, analytics, insights, leaderboard).
-  - **130/130** Playwright checks in 226s, written to `docs/verification-report.json` (base =
-    live origin; the 9 console/network entries are the expected negative-test 4xx responses).
-  - `/api/og` returns a 155 KB 1200×630 `image/png`; landing/`/r` metadata, canonical links,
-    robots and sitemap use the live origin.
-  - `wrangler tail` during AI turns logged `provider: "workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast"`,
-    Durable Object `executionModel: "durableObject"`, zero exceptions, zero fallback uses.
-  - State survived a Worker redeploy: analytics showed 11 votes / 6 personas before and after
-    deploying a new version (`81d77d26-103a-4290-ae15-07bc2d361e70`).
-  - Free-plan CPU limits were not stress-tested; a sustained load test is still open.
-  - This revision (`594798f5`, quick-chat removal + DeepSeek/persona engine, no DeepSeek key
-    configured yet) was deployed to the same live host and passed a **5/5** live smoke check:
-    landing/metadata, `/api/og` PNG, `chat has no quick-chat suggestion chips — 0 found`, subtle
-    opener (`"hey"`), and a brief in-character Workers AI reply (`"port harcourt"`). The full
-    131-check suite was run locally against the Workers runtime, not against the live origin.
+- Live production deploy (owner's Cloudflare account, 2026-12-22/23):
+  - **Hosts:** `https://humanorai.lastseat.ing` (custom domain), `https://humanorai-game.pages.dev`
+    (Pages `_worker.js` proxy), `https://human-or-ai.humanorai.workers.dev`.
+  - **Smoke checks passed** on both hosts: landing/`/play`/`/leaderboard`/`/insights`/`/terms`,
+    `/api/og` returning a 1200×630 PNG, no quick-chat chips, subtle opener (`"hey"`), Workers AI
+    reply (e.g. `"bavaria wbu"`), full start → message → state → vote round with cookies through
+    the Pages proxy, and `/r` canonical pointing at the custom domain.
+  - **Deployment:** Worker uploaded via Cloudflare MCP/API (`workers/assets/upload` for 52 static
+    assets, then `PUT /accounts/{account_id}/workers/scripts/human-or-ai` with the 6.3 MB bundle,
+    wasm/data modules, `ASSETS`/`AI`/`GAME_WORLD` bindings, vars, observability and the `v1`
+    SQLite DO migration). Custom domain attached with `PUT /accounts/{account_id}/workers/domains`.
+    Pages project `humanorai-game` deployed with a `_worker.js` proxy.
+  - **Full browser suite on production:** passed **58 checks** against
+    `https://humanorai-game.pages.dev` before the Worker started returning
+    `503 error code: 1102` ("Worker exceeded resource limits"). Root cause: the account is on
+    **Workers Free (10 ms CPU per request)**; Next.js SSR, `/api/og` (resvg wasm) and Durable
+    Object work exceed it once Cloudflare's brief overrun slack is consumed. The earlier temporary
+    preview account did not show this limit (130/130 in 226s on the previous revision; 131/131
+    local Workers run after the quick-chat/DeepSeek changes). **Workers Paid ($5/month, 30 s CPU)
+    is required for reliable public traffic; no code change or redeploy is needed for the upgrade
+    to take effect.**
+  - `DEEPSEEK_API_KEY` is not configured on the live Worker yet, so it uses Workers AI. DeepSeek
+    request shape/timeout/fallback were verified against a mock endpoint in a local Worker.
 
 ## Pre-launch checklist
 
@@ -226,11 +258,10 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
 - [x] Real LLM provider on Workers via the `AI` binding, with external providers and fallback.
 - [x] `NEXT_PUBLIC_APP_URL` set for the deployed Worker build.
 - [x] `/api/og` loads TTFs through `ASSETS` and returns `image/png` on the live Worker.
-- [x] Temporary preview account deploy at `https://human-or-ai.phase-twine.workers.dev`.
-- [ ] Add `DEEPSEEK_API_KEY` secret to the Worker and redeploy this revision, then re-run the
-      131-check suite against the live origin.
-- [ ] Claim the temporary account within 60 minutes, or deploy to your own Cloudflare account.
-- [ ] Put the Worker on your own domain and rebuild with that `NEXT_PUBLIC_APP_URL`.
+- [x] Deployed on the owner's Cloudflare account with custom domain `https://humanorai.lastseat.ing`.
+- [x] Workers URL `https://human-or-ai.humanorai.workers.dev` and Pages front door
+      `https://humanorai-game.pages.dev` live.
+- [ ] Add `DEEPSEEK_API_KEY` secret to the Worker (currently live uses Workers AI).
 - [ ] Move rate limits/token budgets into shared storage (currently per isolate).
 - [ ] Add scheduled retention cleanup. The Terms say chat logs are kept at most 30 days;
       matches are capped at 300 and deleted when evicted, but no 30-day deletion job runs yet.
