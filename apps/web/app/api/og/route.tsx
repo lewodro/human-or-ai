@@ -442,7 +442,7 @@ export async function GET(request: Request): Promise<Response> {
   const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "");
   const host = configuredUrl
     ? new URL(configuredUrl).host
-    : forwarded || request.headers.get("host") || url.host || "humanorai-game.pages.dev";
+    : forwarded || request.headers.get("host") || url.host || "isithumanorai.pages.dev";
 
   try {
     const fonts = await loadFonts(url.origin);

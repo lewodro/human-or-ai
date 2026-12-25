@@ -106,7 +106,7 @@ to it.
 - [x] Workers AI provider (`env.AI`) with request cache, timeout, and scripted fallback;
       server log records provider per AI turn and fallback reason
 - [x] Live standalone on the owner's Cloudflare account: primary
-      `https://humanorai-game.pages.dev` (Pages `_worker.js` proxy) → Worker
+      `https://isithumanorai.pages.dev` (Pages `_worker.js` proxy) → Worker
       `https://human-or-ai.humanorai.workers.dev`. No custom domain attached.
 - [x] Workers Paid active ($5/mo): repeated production requests stay at 200 (no 1102 CPU throttle).
 - [x] Live verification (earlier temp revision): 20/20 DO smoke checks, Workers AI replies
@@ -117,8 +117,8 @@ to it.
 - [x] DeepSeek Chat provider preferred when `DEEPSEEK_API_KEY` is set; provider priority and
       fallback unit-tested (138 tests) and verified with a local Worker + mock DeepSeek endpoint
 - [x] Production revision deployed to the owner's account (no temporary account), built with
-      `NEXT_PUBLIC_APP_URL=https://humanorai-game.pages.dev`; standalone live site
-      `humanorai-game.pages.dev` passed **131/131** Playwright checks in 213.0s on 2026-12-25
+      `NEXT_PUBLIC_APP_URL=https://isithumanorai.pages.dev`; standalone live site
+      `isithumanorai.pages.dev` passed **131/131** Playwright checks in 217.7s on 2026-12-25
       (Workers Paid), report in `docs/verification-report.json`
 - [ ] Add `DEEPSEEK_API_KEY` to the live Worker (`npx wrangler secret put DEEPSEEK_API_KEY`, then
       `pnpm --filter @hoa/web deploy:cf`) — live currently uses Workers AI

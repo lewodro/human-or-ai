@@ -23,14 +23,14 @@ which tells gave it away (or didn't), and how your instincts move your rating.
 
 No account. No download. Free to play. 18+.
 
-> **Play:** **https://humanorai-game.pages.dev**
+> **Play:** **https://isithumanorai.pages.dev**
 >
 > Also reachable at **https://human-or-ai.humanorai.workers.dev** (the Worker itself).
 >
 > Standalone deployment on the owner's **Cloudflare Workers** account (not connected to any
 > other project or domain). The app is built with `@opennextjs/cloudflare` and runs as a Worker
 > (`human-or-ai`) with a custom entry `worker.ts`, a SQLite-backed Durable Object, and Workers AI
-> replies. **`humanorai-game.pages.dev`** is a Cloudflare Pages project with a thin `_worker.js`
+> replies. **`isithumanorai.pages.dev`** is a Cloudflare Pages project with a thin `_worker.js`
 > proxy that forwards every request to the Worker, so the game has a clean `pages.dev` address
 > for X. Exact `humanorai.pages.dev` is already taken globally, and `humanorai.workers.dev` is
 > not assignable because Workers URLs are always `<worker>.<account-subdomain>.workers.dev`.
@@ -165,7 +165,7 @@ Every round is scored and rated server-side, and your result becomes a shareable
 - Copy text (hook + quote + link), copy link, native share sheet where supported, and a prefilled
   X/Twitter intent.
 - Share and metadata URLs use the current origin in the browser; on the server they use
-  `NEXT_PUBLIC_APP_URL` (code default `https://humanorai-game.pages.dev`; the live Worker is
+  `NEXT_PUBLIC_APP_URL` (code default `https://isithumanorai.pages.dev`; the live Worker is
   built with the same origin).
 
 ### Rankings & stats
@@ -349,7 +349,7 @@ imported into client components. On Cloudflare, `AI`, `ASSETS`, and `GAME_WORLD`
 | `LLM_TIMEOUT_MS` / `LLM_MAX_TOKENS` | `8000` / `60` | web / Worker var | Per-reply guardrails; 60 output tokens keeps replies to one short line (openers use 20, history window is 8 messages) |
 | `DAILY_TOKEN_BUDGET` | `2000000` | web | Global daily token cap (in-process per isolate) |
 | `DAILY_TOKEN_BUDGET_PER_IP` | `200000` | web | Per-IP daily token cap (in-process per isolate) |
-| `NEXT_PUBLIC_APP_URL` | code default `https://humanorai-game.pages.dev`; `.env.example` sets `http://localhost:3000`; live Worker built with `https://humanorai-game.pages.dev` | web | Canonical origin for metadata, sitemap, `/r` canonical + OG image URLs, server-side share links. Set it **at build time** to the public origin or X cards point at the wrong host |
+| `NEXT_PUBLIC_APP_URL` | code default `https://isithumanorai.pages.dev`; `.env.example` sets `http://localhost:3000`; live Worker built with `https://isithumanorai.pages.dev` | web | Canonical origin for metadata, sitemap, `/r` canonical + OG image URLs, server-side share links. Set it **at build time** to the public origin or X cards point at the wrong host |
 | `ADMIN_TOKEN` | — | web | If set, gates `GET /api/analytics?token=…` |
 | `SEED_DEMO` | `false` in production unless set | web / Worker var | When `true` (or non-production unset), seeds demo leaderboard rows. `.env.example` copies `true` for local dev — the Worker sets `"false"` |
 | `NEXT_PUBLIC_WS_URL` / `WS_PORT` | `ws://localhost:8787` / `8787` | ws | Optional relay scaffold; unused by the web client (which uses `/api/match/queue`) |
@@ -391,7 +391,7 @@ BASE_URL=http://localhost:3001 pnpm test:e2e
 BASE_URL=http://localhost:3001 pnpm test:e2e
 
 # deployed site
-BASE_URL=https://humanorai-game.pages.dev pnpm test:e2e
+BASE_URL=https://isithumanorai.pages.dev pnpm test:e2e
 ```
 
 Useful env flags: `ONLY=desktop,mobile,dark` runs selected sections; `OUT_DIR=…` redirects
@@ -422,11 +422,11 @@ modules (`next/headers`) so they run without a Next.js runtime.
 
 [`scripts/shots.mjs`](scripts/shots.mjs) drives the real runtime over HTTP in headless Google
 Chrome — nothing is mocked. The suite passed **131/131 checks** against the standalone live
-site **https://humanorai-game.pages.dev** on **2026-12-25** in **213.0s** (Workers Paid, real
+site **https://isithumanorai.pages.dev** on **2026-12-25** in **217.7s** (Workers Paid, real
 `GAME_WORLD` Durable Object and Workers AI), and **131/131** against the local Workers runtime
 earlier (191.5s). The latest live run is written to
 [`docs/verification-report.json`](docs/verification-report.json) (base =
-`https://humanorai-game.pages.dev`; the 9 console/network entries are the expected negative-test
+`https://isithumanorai.pages.dev`; the 9 console/network entries are the expected negative-test
 4xx responses). Canonical/OG/share URLs all use the Pages address.
 
 What it covers:
@@ -625,12 +625,12 @@ delta    = round(32 × (actual − expected))
 
 ## Deployment
 
-**Live:** https://humanorai-game.pages.dev
+**Live:** https://isithumanorai.pages.dev
 
-- **Primary URL:** `https://humanorai-game.pages.dev` — a Cloudflare Pages project with a tiny
+- **Primary URL:** `https://isithumanorai.pages.dev` — a Cloudflare Pages project with a tiny
   `_worker.js` proxy Function that forwards every request to the Worker (so the game has a
   clean `pages.dev` link for X without rewriting it for Pages). The Worker is built with
-  `NEXT_PUBLIC_APP_URL=https://humanorai-game.pages.dev`, so canonical/OG/share links all use
+  `NEXT_PUBLIC_APP_URL=https://isithumanorai.pages.dev`, so canonical/OG/share links all use
   that address.
 - **Worker URL:** `https://human-or-ai.humanorai.workers.dev` — the Worker
   (`human-or-ai`) itself, built with `@opennextjs/cloudflare` and a custom entry
@@ -638,7 +638,7 @@ delta    = round(32 × (actual − expected))
   self-contained.
 - **Why not `humanorai.pages.dev`?** That exact Pages subdomain is already taken by another
   Cloudflare account, so the Pages project name `humanorai` gets a random suffix. Project
-  `humanorai-game` was free and gets `humanorai-game.pages.dev`.
+  `isithumanorai` was free and gets `isithumanorai.pages.dev`.
 - **Why not `humanorai.workers.dev`?** Workers URLs always have three labels:
   `<worker>.<account-subdomain>.workers.dev`. The two-label host isn't assignable.
 - **Shared state:** a single SQLite-backed `GameWorld` Durable Object (binding `GAME_WORLD`,
@@ -686,7 +686,7 @@ Full commands, bindings, storage layout, rollback, and the pre-launch checklist 
 - **Workers Paid is required.** The account is on Workers Paid ($5/month, 30 s CPU/request).
   Workers Free allows only 10 ms CPU, which is not enough for Next.js SSR, `/api/og` and
   Durable Object work — downgrading would bring back `503 error code: 1102`. With Workers Paid
-  the full 131-check live suite passes (213.0s, 2026-12-25).
+  the full 131-check live suite passes (217.7s, 2026-12-25).
 - **Performance/accessibility scores not measured.** The design targets WCAG 2.2 AA contrast,
   focus, reduced motion, and keyboard access, and was checked visually and via the Playwright
   suite, but no automated Lighthouse or axe run was recorded.
@@ -704,7 +704,7 @@ Full commands, bindings, storage layout, rollback, and the pre-launch checklist 
 - [x] Real human-vs-human matchmaking in the web app with a 4-second bot fallback.
 - [x] Cloudflare Workers deployment config (`@opennextjs/cloudflare`, `worker.ts`, `wrangler.jsonc`),
       Workers AI provider, and live deploy on the owner's account.
-- [x] Standalone own-account deploy on `https://humanorai-game.pages.dev` (Pages front door)
+- [x] Standalone own-account deploy on `https://isithumanorai.pages.dev` (Pages front door)
       and `https://human-or-ai.humanorai.workers.dev`; no custom domain attached.
 - [ ] Move rate limits and daily token budgets into shared storage (DO/Redis).
 - [ ] Scheduled 30-day log retention cleanup and report review workflow.

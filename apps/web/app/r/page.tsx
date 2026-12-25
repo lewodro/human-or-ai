@@ -5,7 +5,7 @@ import { shareHook, sharedFromQuery, sharedPath, shareVerdict, sharedToQuery } f
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const FALLBACK_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai-game.pages.dev").replace(/\/+$/, "");
+const FALLBACK_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "https://isithumanorai.pages.dev").replace(/\/+$/, "");
 
 /**
  * Production builds pin the public origin so canonical/OG URLs are stable even behind the
