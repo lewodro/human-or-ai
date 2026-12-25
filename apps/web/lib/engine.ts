@@ -2,6 +2,7 @@ import {
   BotEngine,
   CachingProvider,
   providerFromEnv,
+  withFallback,
   WorkersAIProvider,
   type LlmProvider,
   type ProviderEnv,
@@ -102,7 +103,11 @@ export function resolveProvider(env: ProviderEnv, ai?: WorkersAIBinding): LlmPro
     return providerFromEnv(env);
   }
   if (env.DEEPSEEK_API_KEY?.trim()) {
-    return providerFromEnv({ ...env, LLM_PROVIDER: "deepseek" });
+    const deepseek = providerFromEnv({ ...env, LLM_PROVIDER: "deepseek" });
+    // If DeepSeek fails (no balance, timeout, 5xx), fall back to the free Workers AI
+    // binding instead of dropping to the scripted canned reply.
+    if (ai) return withFallback(deepseek, workersAi(ai, env));
+    return deepseek;
   }
   if (ai) {
     return workersAi(ai, env);

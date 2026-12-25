@@ -42,6 +42,7 @@ describe("persona generator", () => {
     expect(new Set(personas.map((p) => p.situation)).size).toBeGreaterThanOrEqual(8);
     for (const p of personas) {
       expect(p.situation).toBeTruthy();
+      expect(p.quirks?.length ?? 0).toBeGreaterThan(0);
       expect(p.style.slang).toEqual([]);
       expect(p.facts.length).toBeGreaterThanOrEqual(3);
       const template = PERSONA_TEMPLATES.find((t) => t.situation === p.situation)!;
@@ -49,6 +50,8 @@ describe("persona generator", () => {
       expect(p.age).toBeGreaterThanOrEqual(template.age[0]);
       expect(p.age).toBeLessThanOrEqual(template.age[1]);
     }
+    // Voices differ, not just the facts.
+    expect(new Set(personas.map((p) => p.quirks?.join("|"))).size).toBeGreaterThanOrEqual(6);
   });
 
   it("makes easy personas more verbose and typo-free than hard ones", () => {

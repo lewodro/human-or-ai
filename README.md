@@ -9,7 +9,7 @@
     <img alt="React 19" src="https://img.shields.io/badge/React-19-242420?style=flat-square&logo=react&logoColor=61DAFB" />
     <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-242420?style=flat-square&logo=tailwindcss&logoColor=38BDF8" />
     <img alt="TypeScript 5.9" src="https://img.shields.io/badge/TypeScript-5.9-242420?style=flat-square&logo=typescript&logoColor=3178C6" />
-    <img alt="Tests: 138 passing" src="https://img.shields.io/badge/tests-138_passing-D9EF9C?style=flat-square&labelColor=242420" />
+    <img alt="Tests: 139 passing" src="https://img.shields.io/badge/tests-139_passing-D9EF9C?style=flat-square&labelColor=242420" />
     <img alt="Status: live beta" src="https://img.shields.io/badge/status-live_beta-B9B4F5?style=flat-square&labelColor=242420" />
   </p>
 </div>
@@ -105,12 +105,13 @@ Every round is scored and rated server-side, and your result becomes a shareable
   indicator, can refresh without losing the chat, and vote on each other (truth = human,
   zero-sum Elo between the two players). On Workers, the queue and matches live in the shared
   Durable Object, so pairing works across isolates.
-- **Grounded bot personas**: a pool of 12 regular-person situations (tired college student
+- **Grounded bot personas**: a pool of 20 regular-person situations (tired college student
   between classes, bored office worker, casual gamer on a break, night-owl commuter, waiting
-  for coffee, lunch break, lying in bed, …) is sampled fresh every AI round and combined with a
-  random country/city, consistent job/age/mood, seeded life facts, texting style and difficulty
-  tier. No caricatures and **no forced slang injection** — the old random `gezellig`-style
-  prefix/suffix was removed, since it produced obvious nonsense like “gezellig nm u huh”.
+  for coffee, lunch break, lying in bed, on a smoke break, stuck on hold, …) is sampled fresh
+  every AI round and combined with a random country/city, consistent job/age/mood, seeded life
+  facts, texting style and difficulty tier — plus **per-persona typing quirks** (“never uses
+  periods”, “uses 'rn'/'tbh'”, “answers in fragments”, “double-texts when bored”) so the
+  *voice* differs, not just the facts. No caricatures and **no forced slang injection**.
 - **Humanizer**: caps length, strips markdown, mirrors the player's casing/punctuation when
   tone is provided (falling back to persona style), applies typos, occasional `*corrections`,
   the crying emoji 😭 only, and double-texts. Assistant phrases (“How can I help”, “Happy to
@@ -376,6 +377,7 @@ imported into client components. On Cloudflare, `AI`, `ASSETS`, and `GAME_WORLD`
 | `pnpm test` | Run all workspace unit tests (Vitest) |
 | `pnpm typecheck` | Type-check all workspaces |
 | `pnpm test:e2e` | Playwright verification + screenshot suite against `BASE_URL` (default `http://localhost:3000`) |
+| `pnpm eval:ai` | Send a set of probes across several random personas against `BASE_URL` and score the obvious tells (length, assistant phrases, emoji, question-back rate, repeats) |
 | `pnpm assets` | Regenerate `apple-icon.png` and `og.png` from a running server |
 | `pnpm db:migrate` / `pnpm db:retention` | Postgres schema / retention job (optional) |
 
@@ -401,18 +403,19 @@ screenshots; `HARNESS_DEBUG=1` prints browser console/network errors as they hap
 
 ## Tests & verification
 
-### Unit tests — 138 passing
+### Unit tests — 139 passing
 
 ```
 packages/shared      8 tests    scoring, streak multiplier, Elo zero-sum, difficulty, round constants
-packages/bot-engine 66 tests    grounded persona templates + no forced slang, humanizer tone
-                                mirroring/leak guards, latency, adversarial, engine, persona-aware
-                                fallback & pacing, DeepSeek + OpenAI-compatible + Workers AI
-                                providers, 8-message history window, 60-token cap, LLM opener,
-                                conversation-memory serialization, compact prompt, reply shaping
-apps/web            64 tests    safety filter, geo headers, share text, store/analytics,
+packages/bot-engine 66 tests    grounded persona templates + distinct voice quirks, no forced slang,
+                                humanizer tone mirroring/leak guards, latency, adversarial, engine,
+                                persona-aware fallback & pacing, DeepSeek + OpenAI-compatible +
+                                Workers AI providers, 8-message history window, 60-token cap,
+                                LLM opener, conversation-memory serialization, compact prompt
+apps/web            65 tests    safety filter, geo headers, share text, store/analytics,
                                 human queue, human match helpers, castVote, match codec
-                                serialization, viral share links & copy, DeepSeek/AI provider choice
+                                serialization, viral share links & copy, provider choice incl.
+                                DeepSeek → Workers AI fallback chain
 ```
 
 `apps/web` tests use Vitest with the `@` alias pointed at `apps/web/` and avoid server-only
@@ -645,12 +648,12 @@ delta    = round(32 × (actual − expected))
   migration `v1`) owns sessions, matches, the human queue, votes, ratings, reports, and
   analytics. Route handlers get a fresh stub per request; state survives eviction and redeploys.
 - **Real AI:** DeepSeek (`deepseek-chat`) is preferred when `DEEPSEEK_API_KEY` is set as a
-  Worker secret; otherwise the `AI` binding powers `WorkersAIProvider` as a no-key fallback
-  (currently the live site uses Workers AI until a DeepSeek secret is added). Both use the same
-  compact prompt, 8-message window, 60-token cap, dynamic opener, humanizer, and scripted
-  fallback. To activate DeepSeek on the deployed Worker:
+  Worker secret, with an automatic **fallback to Workers AI** (then the scripted reply) if a
+  DeepSeek call fails; otherwise the `AI` binding powers `WorkersAIProvider` as a no-key
+  fallback. Live is on DeepSeek. Both use the same compact prompt, 8-message window, 60-token
+  cap, dynamic opener, humanizer, and scripted fallback. To change keys:
   `cd apps/web && npx wrangler login`, `npx wrangler secret put DEEPSEEK_API_KEY`, then
-  `pnpm --filter @hoa/web deploy:cf` (secrets survive subsequent deploys).
+  `OPEN_NEXT_DEPLOY=true npx wrangler deploy`.
 - **Workers Paid:** the account is on **Workers Paid** ($5/month), which gives 30 seconds of
   CPU per request (vs 10 ms on Workers Free) and 10M requests/month included. Workers AI still
   has a free daily neuron allowance; check Cloudflare limits before sharing widely.

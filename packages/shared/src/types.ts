@@ -44,6 +44,8 @@ export interface Persona {
   hobbies: string[];
   /** grounded "what they're doing right now" context, e.g. "bored office worker on a slow afternoon" */
   situation?: string;
+  /** short typing-habit hints the model should adopt, e.g. "never uses periods" */
+  quirks?: string[];
   archetype: PersonaArchetype;
   mood: string;
   style: TextingStyle;

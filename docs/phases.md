@@ -42,7 +42,7 @@
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 138 unit tests (shared 8, bot-engine 66, web 64)
+- [x] 139 unit tests (shared 8, bot-engine 66, web 65)
 - [x] Playwright verification suite: 131 checks (production build / local Workers runtime with
       real Durable Object; live Worker was verified at 130 checks before the quick-chat removal
       added the 131st check)
@@ -115,7 +115,7 @@ to it.
       Playwright checks
 - [x] Quick-chat starter chips removed from the chat composer (plain message box only)
 - [x] DeepSeek Chat provider preferred when `DEEPSEEK_API_KEY` is set; provider priority and
-      fallback unit-tested (138 tests) and verified with a local Worker + mock DeepSeek endpoint
+      fallback unit-tested (139 tests) and verified with a local Worker + mock DeepSeek endpoint
 - [x] Production revision deployed to the owner's account (no temporary account), built with
       `NEXT_PUBLIC_APP_URL=https://isithumanorai.pages.dev`; standalone live site
       `isithumanorai.pages.dev` passed **131/131** Playwright checks in 217.7s on 2026-12-25

@@ -82,6 +82,7 @@ export function buildSystemPrompt(ctx: PromptContext): string {
     ``,
     `LIFE (stay consistent): ${persona.facts.join("; ")}. Hobbies: ${persona.hobbies.join(", ")}. Mood: ${persona.mood}.${persona.situation ? ` Right now: ${persona.situation}.` : ""}`,
     `TEXTING STYLE: ${styleBits.join(", ")} (style is a backdrop — mirror the other person first).`,
+    ...(persona.quirks?.length ? [`TYPING HABITS: ${persona.quirks.join("; ")}.`] : []),
     ``,
     `VOICE (copy this rhythm): ${examples}`,
     ``,

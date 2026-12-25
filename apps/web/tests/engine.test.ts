@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WorkersAIBinding } from "@hoa/bot-engine";
 import { resolveProvider } from "../lib/engine";
 
@@ -7,6 +7,10 @@ const ai: WorkersAIBinding = {
     return { response: "hey" };
   },
 };
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe("provider selection", () => {
   it("prefers DeepSeek when DEEPSEEK_API_KEY is set, even beside a Workers AI binding", () => {
@@ -29,5 +33,15 @@ describe("provider selection", () => {
     expect(resolveProvider({}, undefined).name).toBe("canned");
     expect(resolveProvider({ LLM_PROVIDER: "deepseek" }, undefined).name).toBe("canned");
     expect(resolveProvider({ LLM_PROVIDER: "workers-ai" }, undefined).name).toBe("canned");
+    // DeepSeek without a Workers AI binding still resolves to DeepSeek (no chain fallback).
+    expect(resolveProvider({ DEEPSEEK_API_KEY: "k" }, undefined).name).toBe("deepseek");
+  });
+
+  it("falls back from DeepSeek to Workers AI when the DeepSeek call fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("rate limited", { status: 429 })));
+    const provider = resolveProvider({ DEEPSEEK_API_KEY: "k" }, ai);
+    expect(provider.name).toBe("deepseek"); // chain keeps the primary name
+    const text = await provider.complete({ system: "s", messages: [{ role: "user", content: "hi" }] });
+    expect(text).toBe("hey"); // served by Workers AI after DeepSeek threw
   });
 });

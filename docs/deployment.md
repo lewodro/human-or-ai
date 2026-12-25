@@ -218,7 +218,7 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
 
 ## Verification
 
-- `pnpm -r test` — 138 unit tests (shared 8, bot-engine 66, web 64).
+- `pnpm -r test` — 139 unit tests (shared 8, bot-engine 66, web 65).
 - `pnpm -r typecheck` — clean.
 - Local Workers runtime (2026-12-22, after quick-chat removal + DeepSeek/persona changes):
   - **131/131** Playwright checks against `wrangler dev --local` with the real `GAME_WORLD`

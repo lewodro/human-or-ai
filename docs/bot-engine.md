@@ -230,5 +230,5 @@ The returned turn reports `provider: "canned"` (scripted path), `"fallback"` (re
 Across the workspace: `packages/shared` 8 tests (scoring/Elo/difficulty + `ROUND_MS = 60_000`,
 `HUMAN_WAIT_MS = 4_000`), `packages/bot-engine` 66, and `apps/web` 64 (safety, geo, share,
 store/analytics, human queue/matches, `castVote`, match codec, viral share links/copy,
-provider priority) — **138 unit tests total**. The Playwright browser suite has **131 checks**
+provider priority) — **139 unit tests total**. The Playwright browser suite has **131 checks**
 (see the README for the latest run and report).

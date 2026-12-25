@@ -10,6 +10,7 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck",
     "test:e2e": "node scripts/shots.mjs",
+    "eval:ai": "node scripts/eval-ai.mjs",
     "assets": "node scripts/assets.mjs",
     "db:up": "docker compose up -d postgres redis",
     "db:migrate": "pnpm --filter @hoa/db migrate",
