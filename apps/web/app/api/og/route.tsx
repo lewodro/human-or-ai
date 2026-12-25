@@ -439,7 +439,10 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const result = sharedFromQuery(url.searchParams);
   const forwarded = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const host = forwarded || request.headers.get("host") || url.host || "humanorai.lastseat.ing";
+  const configuredUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "");
+  const host = configuredUrl
+    ? new URL(configuredUrl).host
+    : forwarded || request.headers.get("host") || url.host || "humanorai-game.pages.dev";
 
   try {
     const fonts = await loadFonts(url.origin);

@@ -6,7 +6,7 @@ import {
   type SharedResult,
 } from "./viral";
 
-const FALLBACK_URL = "https://humanorai.lastseat.ing";
+const FALLBACK_URL = "https://humanorai-game.pages.dev";
 
 /**
  * The public origin of this deployment. In the browser that's simply the current origin

@@ -5,10 +5,15 @@ import { shareHook, sharedFromQuery, sharedPath, shareVerdict, sharedToQuery } f
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-const FALLBACK_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai.lastseat.ing").replace(/\/+$/, "");
+const FALLBACK_URL = (process.env.NEXT_PUBLIC_APP_URL ?? "https://humanorai-game.pages.dev").replace(/\/+$/, "");
 
-/** Use the actual request origin so links work on workers.dev, previews and custom domains. */
+/**
+ * Production builds pin the public origin so canonical/OG URLs are stable even behind the
+ * Pages front door (which proxies to workers.dev). Without NEXT_PUBLIC_APP_URL, fall back to
+ * the actual request origin so local/preview hosts still work.
+ */
 async function requestOrigin(): Promise<string> {
+  if (process.env.NEXT_PUBLIC_APP_URL) return FALLBACK_URL;
   try {
     const h = await headers();
     const forwarded = h.get("x-forwarded-host")?.split(",")[0]?.trim();

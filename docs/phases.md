@@ -105,10 +105,10 @@ to it.
 - [x] `/api/og` reads TTFs from `public/fonts` through the `ASSETS` binding on Workers
 - [x] Workers AI provider (`env.AI`) with request cache, timeout, and scripted fallback;
       server log records provider per AI turn and fallback reason
-- [x] Live on the owner's Cloudflare account: primary custom domain
-      `https://humanorai.lastseat.ing` (zone `lastseat.ing`), Workers URL
-      `https://human-or-ai.humanorai.workers.dev`, and Pages front door
-      `https://humanorai-game.pages.dev` (`_worker.js` proxy to the Worker)
+- [x] Live standalone on the owner's Cloudflare account: primary
+      `https://humanorai-game.pages.dev` (Pages `_worker.js` proxy) → Worker
+      `https://human-or-ai.humanorai.workers.dev`. No custom domain attached.
+- [x] Workers Paid active ($5/mo): repeated production requests stay at 200 (no 1102 CPU throttle).
 - [x] Live verification (earlier temp revision): 20/20 DO smoke checks, Workers AI replies
       confirmed via `wrangler tail` (`provider: workers-ai:@cf/meta/llama-3.1-8b-instruct-fp8-fast`,
       DO execution, 0 exceptions), live pages, `/api/og` PNG, canonical `/r` metadata, 130/130
@@ -117,12 +117,9 @@ to it.
 - [x] DeepSeek Chat provider preferred when `DEEPSEEK_API_KEY` is set; provider priority and
       fallback unit-tested (138 tests) and verified with a local Worker + mock DeepSeek endpoint
 - [x] Production revision deployed to the owner's account (no temporary account), built with
-      `NEXT_PUBLIC_APP_URL=https://humanorai.lastseat.ing`; 131/131 browser checks passed on the
-      local Workers runtime; production smoke checks passed on the custom domain, workers.dev
-      and the Pages front door (`humanorai-game.pages.dev`)
-- [ ] Workers Free 10 ms CPU limit: production browser suite stopped at 58 passing checks with
-      `503 error code: 1102` once the free-plan CPU throttle kicked in. Upgrade to Workers Paid
-      ($5/mo, 30 s CPU) for reliable traffic — no code change needed.
+      `NEXT_PUBLIC_APP_URL=https://humanorai-game.pages.dev`; standalone live site
+      `humanorai-game.pages.dev` passed **131/131** Playwright checks in 213.0s on 2026-12-25
+      (Workers Paid), report in `docs/verification-report.json`
 - [ ] Add `DEEPSEEK_API_KEY` to the live Worker (`npx wrangler secret put DEEPSEEK_API_KEY`, then
       `pnpm --filter @hoa/web deploy:cf`) — live currently uses Workers AI
 - [ ] Move rate limits/token budgets into shared storage; scheduled 30-day retention cleanup

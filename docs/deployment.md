@@ -1,15 +1,15 @@
 # Deployment notes
 
-**Live:** **https://humanorai.lastseat.ing** (primary custom domain)
-**Pages front door:** **https://humanorai-game.pages.dev**
-**Workers URL:** **https://human-or-ai.humanorai.workers.dev**
+**Play:** **https://humanorai-game.pages.dev**
+**Worker URL:** **https://human-or-ai.humanorai.workers.dev**
 
 > **Host:** Cloudflare Workers (`human-or-ai`) via [`@opennextjs/cloudflare`](https://opennext.js.org/cloudflare)
-> on the owner's own Cloudflare account, with the custom domain `humanorai.lastseat.ing` attached
-> to the existing `lastseat.ing` zone. No temporary preview account is involved.
+> on the owner's own Cloudflare account, on the **Workers Paid** plan ($5/month, 30 s CPU per
+> request). Self-contained: no custom domain or other project is attached.
 >
 > **Pages front door:** the Pages project `humanorai-game` is an advanced-mode Pages Function
-> (`_worker.js`) that proxies every request to the Worker. Exact `humanorai.pages.dev` is already
+> (`_worker.js`) that proxies every request to the Worker at
+> `https://human-or-ai.humanorai.workers.dev`. Exact `humanorai.pages.dev` is already
 > taken by another Cloudflare account (creating a project named `humanorai` gets a random suffix),
 > and `humanorai.workers.dev` is impossible because Workers URLs are always
 > `<worker>.<account-subdomain>.workers.dev`.
@@ -17,6 +17,8 @@
 > **Why not Pages-native?** Cloudflare's Pages adapter for dynamic Next.js
 > (`@cloudflare/next-on-pages`) is deprecated, and static Pages uploads cannot run this app's
 > route handlers or Durable Object class. Workers is the supported runtime; Pages is only a proxy.
+> The Worker is built with `NEXT_PUBLIC_APP_URL=https://humanorai-game.pages.dev`, so canonical,
+> OG and share links use the Pages address.
 
 ## What runs on Cloudflare
 
@@ -122,7 +124,7 @@ Set `NEXT_PUBLIC_APP_URL` to the public origin. Next.js inlines `NEXT_PUBLIC_*` 
 it is the base for `/r` metadata, canonical URLs, sitemap/robots and server-side share text.
 
 ```bash
-export NEXT_PUBLIC_APP_URL=https://humanorai.lastseat.ing
+export NEXT_PUBLIC_APP_URL=https://humanorai-game.pages.dev
 ```
 
 ### Own Cloudflare account (permanent)
@@ -159,7 +161,7 @@ The Pages project `humanorai-game` runs an advanced-mode `_worker.js` proxy:
 export default {
   async fetch(request) {
     const url = new URL(request.url);
-    const target = new URL(url.pathname + url.search, "https://humanorai.lastseat.ing");
+    const target = new URL(url.pathname + url.search, "https://human-or-ai.humanorai.workers.dev");
     const headers = new Headers(request.headers);
     headers.delete("host");
     const init = { method: request.method, headers, redirect: "manual" };
@@ -172,9 +174,10 @@ export default {
 It was created as a Pages project with `POST /accounts/{account_id}/pages/projects` and deployed
 with `POST /accounts/{account_id}/pages/projects/humanorai-game/deployments` (multipart
 `manifest={}` + `_worker.js`). All game state, cookies, Durable Object and AI still run in the
-Worker; the Pages project is only a hostname front door. The Worker is built with the primary
-custom-domain origin, so canonical/OG URLs point to `humanorai.lastseat.ing` even when the page
-is opened via `pages.dev`.
+Worker; the Pages project is only a hostname front door. The Worker is built with
+`NEXT_PUBLIC_APP_URL=https://humanorai-game.pages.dev`, so canonical/OG/share URLs point to the
+Pages address. No custom domain is attached; an earlier temporary custom-domain attachment was
+detached and its DNS record removed.
 
 ### Temporary preview account (optional fallback)
 
@@ -227,27 +230,26 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
     second message returned HTTP 200 with a persona-aware fallback (`provider: "fallback"`) and
     logged `[bot-engine] deepseek failed, using scripted fallback`. No real DeepSeek API call
     was made here because no key is configured in this environment.
-- Live production deploy (owner's Cloudflare account, 2026-12-22/23):
-  - **Hosts:** `https://humanorai.lastseat.ing` (custom domain), `https://humanorai-game.pages.dev`
-    (Pages `_worker.js` proxy), `https://human-or-ai.humanorai.workers.dev`.
-  - **Smoke checks passed** on both hosts: landing/`/play`/`/leaderboard`/`/insights`/`/terms`,
-    `/api/og` returning a 1200×630 PNG, no quick-chat chips, subtle opener (`"hey"`), Workers AI
-    reply (e.g. `"bavaria wbu"`), full start → message → state → vote round with cookies through
-    the Pages proxy, and `/r` canonical pointing at the custom domain.
-  - **Deployment:** Worker uploaded via Cloudflare MCP/API (`workers/assets/upload` for 52 static
-    assets, then `PUT /accounts/{account_id}/workers/scripts/human-or-ai` with the 6.3 MB bundle,
-    wasm/data modules, `ASSETS`/`AI`/`GAME_WORLD` bindings, vars, observability and the `v1`
-    SQLite DO migration). Custom domain attached with `PUT /accounts/{account_id}/workers/domains`.
-    Pages project `humanorai-game` deployed with a `_worker.js` proxy.
-  - **Full browser suite on production:** passed **58 checks** against
-    `https://humanorai-game.pages.dev` before the Worker started returning
-    `503 error code: 1102` ("Worker exceeded resource limits"). Root cause: the account is on
-    **Workers Free (10 ms CPU per request)**; Next.js SSR, `/api/og` (resvg wasm) and Durable
-    Object work exceed it once Cloudflare's brief overrun slack is consumed. The earlier temporary
-    preview account did not show this limit (130/130 in 226s on the previous revision; 131/131
-    local Workers run after the quick-chat/DeepSeek changes). **Workers Paid ($5/month, 30 s CPU)
-    is required for reliable public traffic; no code change or redeploy is needed for the upgrade
-    to take effect.**
+- Live standalone deploy (owner's Cloudflare account, updated 2026-12-25, Workers Paid):
+  - **URLs:** `https://humanorai-game.pages.dev` (primary, Pages front door) and
+    `https://human-or-ai.humanorai.workers.dev` (Worker). No custom domain is attached.
+  - **Workers Paid verified:** 40/40 repeated requests across `/`, `/play`, `/insights`, and
+    `/api/og` returned HTTP 200 with no `1102` CPU throttle. (On Workers Free the earlier same
+    build passed 58 live browser checks before hitting the 10 ms CPU limit; Workers Paid gives
+    30 s CPU per request.)
+  - **Playwright suite:** **131/131 checks in 213.0s** against `https://humanorai-game.pages.dev`
+    on 2026-12-25, written to `docs/verification-report.json` (base = Pages URL; 9 expected
+    negative-test 4xx console/network entries). Covers both AI and human rounds, share links,
+    `/api/og`, no quick-chat chips, responsive matrix, dark mode and reduced motion.
+  - **Worker build:** `NEXT_PUBLIC_APP_URL=https://humanorai-game.pages.dev`, so canonical, OG
+    and share links all use the Pages address. Pages `_worker.js` proxies every request
+    (including POST bodies/cookies) to the Worker.
+  - **Deployment mechanics:** Worker uploaded via Cloudflare MCP/API — 52 static assets through
+    `workers/assets/upload`, then `PUT /accounts/{account_id}/workers/scripts/human-or-ai`
+    (assets JWT metadata, 6.3 MB bundle + wasm/data modules, `ASSETS`/`AI`/`GAME_WORLD`/
+    `WORKER_SELF_REFERENCE` bindings, vars, observability). Pages project `humanorai-game`
+    deployed with the `_worker.js` proxy via
+    `POST /accounts/{account_id}/pages/projects/humanorai-game/deployments`.
   - `DEEPSEEK_API_KEY` is not configured on the live Worker yet, so it uses Workers AI. DeepSeek
     request shape/timeout/fallback were verified against a mock endpoint in a local Worker.
 
@@ -258,15 +260,15 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
 - [x] Real LLM provider on Workers via the `AI` binding, with external providers and fallback.
 - [x] `NEXT_PUBLIC_APP_URL` set for the deployed Worker build.
 - [x] `/api/og` loads TTFs through `ASSETS` and returns `image/png` on the live Worker.
-- [x] Deployed on the owner's Cloudflare account with custom domain `https://humanorai.lastseat.ing`.
-- [x] Workers URL `https://human-or-ai.humanorai.workers.dev` and Pages front door
-      `https://humanorai-game.pages.dev` live.
+- [x] Standalone deploy live: `https://humanorai-game.pages.dev` (Pages front door) →
+      `https://human-or-ai.humanorai.workers.dev` (Worker); no custom domain.
+- [x] Workers Paid active; 131/131 live Playwright checks pass.
 - [ ] Add `DEEPSEEK_API_KEY` secret to the Worker (currently live uses Workers AI).
 - [ ] Move rate limits/token budgets into shared storage (currently per isolate).
 - [ ] Add scheduled retention cleanup. The Terms say chat logs are kept at most 30 days;
       matches are capped at 300 and deleted when evicted, but no 30-day deletion job runs yet.
 - [ ] Add real moderation/report review and LLM error monitoring/alerting.
-- [ ] Check free-plan limits (Workers requests/CPU, DO SQLite, Workers AI neurons) for expected traffic.
+- [ ] Monitor Workers Paid usage/limits (10M requests/month included, 30M CPU-ms/month included).
 - [ ] Run Lighthouse/axe on the live origin; test on physical iOS/Android and Firefox/WebKit.
 - [ ] Re-run `pnpm test`, `pnpm typecheck`, and `BASE_URL=https://your-origin node scripts/shots.mjs`.
 

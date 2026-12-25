@@ -1,6 +1,6 @@
 {
-  "base": "https://human-or-ai.phase-twine.workers.dev",
-  "at": "2026-12-22T10:41:19.005Z",
+  "base": "https://humanorai-game.pages.dev",
+  "at": "2026-12-25T07:00:40.825Z",
   "checks": [
     {
       "name": "landing headline present",
@@ -10,7 +10,7 @@
     {
       "name": "landing metadata (title/og/twitter)",
       "ok": true,
-      "detail": "Human or AI? Can you tell who's real? · https://human-or-ai.phase-twine.workers.dev/og.png"
+      "detail": "Human or AI? Can you tell who's real? · https://humanorai-game.pages.dev/og.png"
     },
     {
       "name": "landing desktop has no horizontal overflow",
@@ -50,17 +50,22 @@
     {
       "name": "legacy /admin/analytics redirects to /insights",
       "ok": true,
-      "detail": "https://human-or-ai.phase-twine.workers.dev/insights"
+      "detail": "https://humanorai-game.pages.dev/insights"
     },
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_c49b5b…"
+      "detail": "match m_da2696…"
     },
     {
       "name": "confidence slider accepts 90%",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "chat composer has no quick-chat suggestion chips",
+      "ok": true,
+      "detail": "0 found"
     },
     {
       "name": "locked acknowledgement is shown before the reveal",
@@ -85,22 +90,22 @@
     {
       "name": "copy text puts hook + share link on clipboard",
       "ok": true,
-      "detail": "I was 90% sure it was AI. Called it. / Their last message: \"ozzy pooped on my shoe yesterday\" / +90 pts · rating +16 / Can you tell who's real? 60 seconds, one stranger. / https://human-or-ai.phase-twine.workers.dev/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100&pl=ozzy+pooped+on+my+shoe+yesterday&yl=what%27s+something+weird+that+happened+to+you+recently%3F"
+      "detail": "I was 90% sure it was AI. Called it. / Their last message: \"nothing too weirrd lol\" / +90 pts · rating +15 / Can you tell who's real? 60 seconds, one stranger. / https://humanorai-game.pages.dev/r?t=ai&g=ai&c=90&p=90&s=1&d=15&a=100&pl=nothing+too+weirrd+lol&yl=what%27s+something+weird+that+happened+to+you+recently%3F"
     },
     {
       "name": "copy link copies the absolute share page url",
       "ok": true,
-      "detail": "https://human-or-ai.phase-twine.workers.dev/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100&pl=ozzy+p"
+      "detail": "https://humanorai-game.pages.dev/r?t=ai&g=ai&c=90&p=90&s=1&d=15&a=100&pl=nothing+too+weirr"
     },
     {
       "name": "X intent carries text + result url separately so the card unfurls",
       "ok": true,
-      "detail": "https://human-or-ai.phase-twine.workers.dev/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100"
+      "detail": "https://humanorai-game.pages.dev/r?t=ai&g=ai&c=90&p=90&s=1&d=15&a=100&pl=nothing"
     },
     {
       "name": "share card links to its result page",
       "ok": true,
-      "detail": "/r?t=ai&g=ai&c=90&p=90&s=1&d=16&a=100&pl=ozzy+pooped+on+my+shoe+yesterday&yl=what%27s+something+weird+that+happened+to+you+recently%3F"
+      "detail": "/r?t=ai&g=ai&c=90&p=90&s=1&d=15&a=100&pl=nothing+too+weirrd+lol&yl=what%27s+something+weird+that+happened+to+you+recently%3F"
     },
     {
       "name": "live share link renders the same result",
@@ -115,7 +120,7 @@
     {
       "name": "conversation resumes after refresh",
       "ok": true,
-      "detail": "m_318f29…"
+      "detail": "m_b0cf59…"
     },
     {
       "name": "no guess is preselected",
@@ -145,7 +150,7 @@
     {
       "name": "mobile chat fits viewport without page overflow",
       "ok": true,
-      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":57.390625,\"scrollW\":390,\"innerW\":390}"
+      "detail": "{\"shellHeight\":684,\"shellBottom\":765,\"viewportH\":844,\"sendSize\":[44,44],\"sendBottom\":752,\"timerTouch\":57.078125,\"scrollW\":390,\"innerW\":390}"
     },
     {
       "name": "mobile send button is at least 44px",
@@ -170,7 +175,7 @@
     {
       "name": "leaderboard ranks real sessions after rounds were played",
       "ok": true,
-      "detail": "2 rows + 3 podium"
+      "detail": "12 rows + 3 podium"
     },
     {
       "name": "leaderboard weekly tab switches",
@@ -195,7 +200,7 @@
     {
       "name": "share page exposes a summary_large_image card with dynamic image",
       "ok": true,
-      "detail": "summary_large_image https://human-or-ai.phase-twine.workers.dev/api/og?t=ai&amp;g=human&amp;c=90&amp;p=-64&amp;d=-21"
+      "detail": "summary_large_image https://humanorai-game.pages.dev/api/og?t=ai&amp;g=human&amp;c=90&amp;p=-64&amp;d=-21&amp;a=42&a"
     },
     {
       "name": "share page description leads with the partner quote",
@@ -205,12 +210,12 @@
     {
       "name": "dynamic OG image is a real PNG",
       "ok": true,
-      "detail": "200 157198b"
+      "detail": "200 156250b"
     },
     {
       "name": "dynamic OG image renders the called-it variant",
       "ok": true,
-      "detail": "200 168228b"
+      "detail": "200 167402b"
     },
     {
       "name": "generic OG image route works without params",
@@ -475,12 +480,12 @@
     {
       "name": "mobile landscape conversation has no horizontal overflow",
       "ok": true,
-      "detail": "{\"scrollWidth\":844,\"innerWidth\":844,\"offenders\":[\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\"]}"
+      "detail": "{\"scrollWidth\":844,\"innerWidth\":844,\"offenders\":[\"div.marquee-track.flex.w-max\",\"div.flex.items-center.gap-6\",\"span.flex.items-center.gap-6\",\"span.h-1.5.w-1.5.rounded-full\",\"span.flex.items-center.gap-6\",\"div.flex.items-center.gap-6\"]}"
     },
     {
       "name": "state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_70c75a…"
+      "detail": "match m_7dde51…"
     },
     {
       "name": "confidence slider accepts 80%",
@@ -495,7 +500,7 @@
     {
       "name": "reduced motion: reveal is immediate and skips locked stage",
       "ok": true,
-      "detail": "285ms"
+      "detail": "182ms"
     },
     {
       "name": "reduced motion: decorative animation is suppressed",
@@ -600,7 +605,7 @@
     {
       "name": "two humans are paired into the same live match quickly",
       "ok": true,
-      "detail": "m_364141… in 1363ms"
+      "detail": "m_33e7dc… in 964ms"
     },
     {
       "name": "both clients know they are in a live human match",
@@ -615,7 +620,7 @@
     {
       "name": "human state endpoint hides partner identity before vote",
       "ok": true,
-      "detail": "match m_364141…"
+      "detail": "match m_33e7dc…"
     },
     {
       "name": "human match starts with no scripted partner line",
@@ -654,25 +659,25 @@
     }
   ],
   "consoleErrors": [
-    "https://human-or-ai.phase-twine.workers.dev/this-page-does-not-exist :: Failed to load resource: the server responded with a status of 404 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 400 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 409 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 409 ()",
-    "https://human-or-ai.phase-twine.workers.dev/ :: Failed to load resource: the server responded with a status of 404 ()"
+    "https://humanorai-game.pages.dev/this-page-does-not-exist :: Failed to load resource: the server responded with a status of 404 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 400 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 422 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 409 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 409 ()",
+    "https://humanorai-game.pages.dev/ :: Failed to load resource: the server responded with a status of 404 ()"
   ],
   "failedRequests": [
-    "404 https://human-or-ai.phase-twine.workers.dev/this-page-does-not-exist",
-    "422 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/message",
-    "400 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/message",
-    "422 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/vote",
-    "422 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/vote",
-    "422 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/vote",
-    "409 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/vote",
-    "409 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/message",
-    "404 https://human-or-ai.phase-twine.workers.dev/api/game/m_4776de59-0396-4da2-9212-0341f1365693/state"
+    "404 https://humanorai-game.pages.dev/this-page-does-not-exist",
+    "422 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/message",
+    "400 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/message",
+    "422 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/vote",
+    "422 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/vote",
+    "422 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/vote",
+    "409 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/vote",
+    "409 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/message",
+    "404 https://humanorai-game.pages.dev/api/game/m_9988856c-4f4d-456d-b07a-e0ce8a37a47c/state"
   ]
 }
