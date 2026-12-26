@@ -42,7 +42,7 @@
       and server-persisted reveals
 - [x] Safety: age gate, filter, link stripping, report, rate limits, token budgets,
       shadow-ban heuristic, terms
-- [x] 139 unit tests (shared 8, bot-engine 66, web 65)
+- [x] 148 unit tests (shared 8, bot-engine 66, web 74)
 - [x] Playwright verification suite: 131 checks (production build / local Workers runtime with
       real Durable Object; live Worker was verified at 130 checks before the quick-chat removal
       added the 131st check)
@@ -115,14 +115,28 @@ to it.
       Playwright checks
 - [x] Quick-chat starter chips removed from the chat composer (plain message box only)
 - [x] DeepSeek Chat provider preferred when `DEEPSEEK_API_KEY` is set; provider priority and
-      fallback unit-tested (139 tests) and verified with a local Worker + mock DeepSeek endpoint
+      fallback unit-tested (148 tests) and verified with a local Worker + mock DeepSeek endpoint
 - [x] Production revision deployed to the owner's account (no temporary account), built with
       `NEXT_PUBLIC_APP_URL=https://isithumanorai.pages.dev`; standalone live site
       `isithumanorai.pages.dev` passed **131/131** Playwright checks in 217.7s on 2026-12-25
       (Workers Paid), report in `docs/verification-report.json`
-- [ ] Add `DEEPSEEK_API_KEY` to the live Worker (`npx wrangler secret put DEEPSEEK_API_KEY`, then
-      `pnpm --filter @hoa/web deploy:cf`) — live currently uses Workers AI
-- [ ] Move rate limits/token budgets into shared storage; scheduled 30-day retention cleanup
+- [x] `DEEPSEEK_API_KEY` added to the live Worker; `wrangler tail` showed `provider: "deepseek"`
+      for `bot_opening` and `bot_turn`, and DeepSeek replies averaged ~3.4 words with 0 assistant
+      leaks / 0 bad emoji
+- [x] DeepSeek → Workers AI → scripted fallback chain (`withFallback`), 20 grounded personas with
+      per-persona typing quirks, identity-deflection variety guidance, `pnpm eval:ai` harness
+      with adversarial probes
+- [x] Spend + security hardening: global paid-AI daily cap (`AI_DAILY_TURN_LIMIT=2500`, persisted
+      in the DO, free fallback past the cap), `/api/analytics` closed unless `ADMIN_TOKEN` set,
+      `Secure` cookie on HTTPS, `cf-connecting-ip` for per-user rate limits, matched human-queue
+      ticket keeps its full 60s window from pairing time
+- [x] Redeployed with the above (Worker version `99cdfc95`, 2026-12-25) and verified live:
+      `/api/analytics` → 404 with no/invalid token, session cookie `Secure; HttpOnly; SameSite=lax`,
+      `wrangler tail` showed **31/31 DeepSeek turns** (0 Workers AI, 0 fallback, 0 exceptions,
+      0 budget-exhausted events), and a 3-round `pnpm eval:ai` run produced 31 replies, avg 3.2
+      words, max 6, 0 assistant leaks, 0 model confessions, 0 code leaks, 0 bad emoji, and 6/6
+      unique identity deflections across probes.
+- [ ] Move per-IP rate limits/token budgets into shared storage; scheduled 30-day retention cleanup
 
 ## (e) Quick mode — planned
 

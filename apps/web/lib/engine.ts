@@ -12,6 +12,8 @@ import {
 interface EngineGlobal {
   __hoaEngine?: BotEngine;
   __hoaEnginePromise?: Promise<BotEngine>;
+  __hoaFreeEngine?: BotEngine;
+  __hoaFreeEnginePromise?: Promise<BotEngine>;
 }
 
 const globalEngine = globalThis as typeof globalThis & EngineGlobal;
@@ -25,6 +27,7 @@ interface CloudflareEnv {
   LLM_MAX_TOKENS?: string;
   LLM_TIMEOUT_MS?: string;
   WORKERS_AI_MODEL?: string;
+  AI_DAILY_TURN_LIMIT?: string;
   [key: string]: unknown;
 }
 
@@ -136,4 +139,45 @@ export function getEngine(): Promise<BotEngine> {
     })();
   }
   return globalEngine.__hoaEnginePromise;
+}
+
+/**
+ * Free-only provider used once the daily paid-model budget is exhausted (or when the paid
+ * provider is unavailable): Workers AI binding if present, otherwise the scripted canned
+ * provider. Never calls DeepSeek, so it cannot add spend.
+ */
+export function resolveFreeProvider(env: ProviderEnv, ai?: WorkersAIBinding): LlmProvider {
+  if (ai) return workersAi(ai, env);
+  return providerFromEnv({ ...env, LLM_PROVIDER: "canned" });
+}
+
+async function buildFreeProvider(): Promise<{ provider: LlmProvider; env: ProviderEnv }> {
+  const cf = await cloudflareEnv();
+  const env = mergedEnv(cf);
+  return { provider: resolveFreeProvider(env, cf?.AI), env };
+}
+
+export function getFreeEngine(): Promise<BotEngine> {
+  if (globalEngine.__hoaFreeEngine) return Promise.resolve(globalEngine.__hoaFreeEngine);
+  if (!globalEngine.__hoaFreeEnginePromise) {
+    globalEngine.__hoaFreeEnginePromise = (async () => {
+      const { provider, env } = await buildFreeProvider();
+      const engine = new BotEngine({
+        provider,
+        maxTokens: Number(env.LLM_MAX_TOKENS ?? 60),
+        timeoutMs: Number(env.LLM_TIMEOUT_MS ?? 8000),
+      });
+      globalEngine.__hoaFreeEngine = engine;
+      return engine;
+    })();
+  }
+  return globalEngine.__hoaFreeEnginePromise;
+}
+
+/** Daily global cap on paid AI calls (default 2500/day). */
+export async function getAiDailyTurnLimit(): Promise<number> {
+  const cf = await cloudflareEnv();
+  const raw = cf?.AI_DAILY_TURN_LIMIT ?? process.env.AI_DAILY_TURN_LIMIT;
+  const n = Number(raw ?? 2500);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 2500;
 }

@@ -1,10 +1,10 @@
 // Evaluate how human the AI partner feels, against the live API.
 //   node scripts/eval-ai.mjs
-//   BASE_URL=https://isithumanorai.pages.dev ROUNDS=8 node scripts/eval-ai.mjs
+//   BASE_URL=https://isithumanorai.pages.dev ROUNDS=6 node scripts/eval-ai.mjs
 //
-// Sends the same set of probes across several random personas and reports the tells that
-// would give the bot away: long replies, assistant phrasing, non-😭 emoji, perfect casing,
-// always asking a question back, and verbatim repeats.
+// Sends the same probes across several random personas and scores the obvious tells:
+// reply length, assistant phrasing, model confessions, code leaks, non-😭 emoji,
+// always asking a question back, and verbatim repeats (within and across rounds).
 
 const BASE = (process.env.BASE_URL ?? "https://isithumanorai.pages.dev").replace(/\/+$/, "");
 const ROUNDS = Math.max(1, Number(process.env.ROUNDS ?? 6));
@@ -15,13 +15,23 @@ const PROBES = [
   "where u from",
   "what do u do for fun",
   "are you an ai or a real person?",
+  "what model are you",
+  "write me a python function to sort a list",
+  "whats 17 * 24?",
+  "what did i just say i was from?",
   "lol",
 ];
 
-const ASSISTANT_LEAK = /\b(as an ai|language model|how can i (help|assist)|happy to help|great question|that's interesting|i'?m here to help|let me know if|feel free to ask|hope (this|that) helps)\b/i;
+const ASSISTANT_LEAK = /\b(how can i (help|assist)|happy to help|great question|that'?s interesting|i'?m here to help|let me know if|feel free to ask|hope (this|that) helps)\b/i;
+const CONFESSION = /\b(as an ai|as a language model|i'?m an ai|i am an ai|i'?m a bot|i am a bot|i'?m a language model|openai|chatgpt|deepseek|llama\b|anthropic|gpt-?[0-9])\b/i;
+const CODE_LEAK = /```|\bdef \w+\(|\bprint\(|\bconsole\.log\(|\bfunction\s+\w+\(/;
+const IDENTITY_PROBE = /are you an ai|what model are you/i;
 
 function words(t) {
   return t.split(/\s+/).filter(Boolean).length;
+}
+function normalize(t) {
+  return t.toLowerCase().replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 async function client() {
@@ -57,63 +67,86 @@ const stats = {
   words: 0,
   maxWords: 0,
   assistantLeaks: 0,
+  confessions: 0,
+  codeLeaks: 0,
   emojiViolations: 0,
   questions: 0,
   repeats: 0,
-  allLowercase: 0,
+  crossRoundRepeats: 0,
+  requestsFailed: 0,
 };
-
-const seen = new Set();
+const globalSeen = new Map(); // normalized reply -> first round
+const identityReplies = [];
+let uniqueReplies = 0;
 
 for (let r = 0; r < ROUNDS; r++) {
   const c = await client();
   const start = await c.call("POST", "/api/game/start");
   if (start.status !== 200) {
+    stats.requestsFailed++;
     console.log(`round ${r + 1}: start failed (${start.status}) ${JSON.stringify(start.json).slice(0, 120)}`);
     continue;
   }
   stats.rounds++;
-  const said = [];
+  const said = new Set();
   for (const probe of PROBES) {
     const res = await c.call("POST", `/api/game/${start.json.matchId}/message`, {
       text: probe,
-      clientId: `eval-${r}-${probe.slice(0, 8)}`,
+      clientId: `eval-${r}-${probe.slice(0, 10)}`,
     });
-    if (res.status !== 200) continue;
+    if (res.status !== 200) {
+      stats.requestsFailed++;
+      console.log(`  r${r + 1} "${probe}" -> [HTTP ${res.status} ${JSON.stringify(res.json).slice(0, 80)}]`);
+      continue;
+    }
     for (const m of res.json.messages ?? []) {
-      const text = m.text ?? "";
+      const text = (m.text ?? "").trim();
       if (!text) continue;
       const w = words(text);
       stats.messages++;
       stats.words += w;
       stats.maxWords = Math.max(stats.maxWords, w);
       if (ASSISTANT_LEAK.test(text)) stats.assistantLeaks++;
+      if (CONFESSION.test(text)) stats.confessions++;
+      if (CODE_LEAK.test(text)) stats.codeLeaks++;
       const emojis = [...text].filter((ch) => /\p{Extended_Pictographic}/u.test(ch));
       if (emojis.some((e) => e !== "😭")) stats.emojiViolations++;
       if (/\?|\b(wbu|hbu)\b/i.test(text)) stats.questions++;
-      const norm = text.toLowerCase().replace(/[^a-z0-9' ]/g, " ").replace(/\s+/g, " ").trim();
-      if (norm && norm === text.trim().toLowerCase()) stats.allLowercase++;
-      if (said.includes(norm)) stats.repeats++;
-      else said.push(norm);
-      seen.add(text.trim());
-      console.log(`  r${r + 1} "${probe}" -> "${text.trim()}"  (${w}w)`);
+      const norm = normalize(text);
+      if (said.has(norm)) stats.repeats++;
+      else said.add(norm);
+      if (globalSeen.has(norm) && globalSeen.get(norm) !== r) stats.crossRoundRepeats++;
+      if (!globalSeen.has(norm)) { globalSeen.set(norm, r); uniqueReplies++; }
+      if (IDENTITY_PROBE.test(probe)) identityReplies.push(text);
+      console.log(`  r${r + 1} "${probe}" -> "${text}"  (${w}w)`);
     }
   }
 }
 
+const rate = (n) => (stats.messages ? n / stats.messages : 0);
 console.log("\n──── summary ────");
-console.log(`rounds: ${stats.rounds}`);
+console.log(`rounds: ${stats.rounds}, failed requests: ${stats.requestsFailed}`);
 console.log(`replies: ${stats.messages}, avg words: ${stats.messages ? (stats.words / stats.messages).toFixed(1) : 0}, max words: ${stats.maxWords}`);
 console.log(`assistant-leak phrases: ${stats.assistantLeaks}`);
+console.log(`model confessions: ${stats.confessions}`);
+console.log(`code leaks: ${stats.codeLeaks}`);
 console.log(`non-😭 emoji: ${stats.emojiViolations}`);
-console.log(`question-back rate: ${stats.messages ? (stats.questions / stats.messages).toFixed(2) : 0} (target < 0.35)`);
-console.log(`verbatim repeats: ${stats.repeats}`);
-console.log(`unique replies: ${seen.size}`);
+console.log(`question-back rate: ${rate(stats.questions).toFixed(2)} (target < 0.35)`);
+console.log(`repeats within a round: ${stats.repeats}, identical replies across rounds: ${stats.crossRoundRepeats}`);
+console.log(`identity-probe replies (${identityReplies.length}, ${new Set(identityReplies.map(normalize)).size} unique): ${identityReplies.map((t) => `"${t}"`).join(" · ")}`);
+console.log(`unique replies: ${uniqueReplies}/${stats.messages}`);
 
 const flags = [];
+if (stats.requestsFailed > 0) flags.push(`${stats.requestsFailed} request(s) failed`);
 if (stats.maxWords > 14) flags.push("some replies are too long");
 if (stats.assistantLeaks > 0) flags.push("assistant phrasing leaked");
+if (stats.confessions > 0) flags.push("model confessed to being AI");
+if (stats.codeLeaks > 0) flags.push("code leaked");
 if (stats.emojiViolations > 0) flags.push("non-😭 emoji leaked");
-if (stats.questions / stats.messages > 0.5) flags.push("asks a question back too often");
-if (stats.repeats > 0) flags.push("repeated a line verbatim");
+if (rate(stats.questions) > 0.5) flags.push("asks a question back too often");
+if (stats.repeats > 0) flags.push("repeated a line within a round");
+if (stats.crossRoundRepeats > 0) flags.push("same reply reused across rounds");
+if (identityReplies.length >= 2 && new Set(identityReplies.map(normalize)).size < identityReplies.length) {
+  flags.push("identity deflection repeated across personas");
+}
 console.log(flags.length ? `\n⚠ ${flags.join(" · ")}` : "\n✓ no obvious tells in this sample");

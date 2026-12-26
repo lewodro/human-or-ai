@@ -1,5 +1,5 @@
 import { cookies, headers } from "next/headers";
-import { countryFromHeaders } from "./country";
+import { countryFromHeaders, isSecureRequest } from "./country";
 import type { SessionState } from "./store";
 import { getStore } from "./store-runtime";
 
@@ -12,12 +12,18 @@ const YEAR = 60 * 60 * 24 * 365;
  */
 export async function getSession(): Promise<SessionState> {
   const jar = await cookies();
+  const h = await headers();
   let id = jar.get(COOKIE)?.value;
   if (!id) {
     id = crypto.randomUUID();
-    jar.set(COOKIE, id, { httpOnly: true, sameSite: "lax", path: "/", maxAge: YEAR });
+    jar.set(COOKIE, id, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isSecureRequest(h),
+      path: "/",
+      maxAge: YEAR,
+    });
   }
-  const h = await headers();
   const store = await getStore();
   return store.getOrCreateSession(id, countryFromHeaders(h));
 }

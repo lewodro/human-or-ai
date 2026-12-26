@@ -45,6 +45,8 @@ export interface StoreClient {
   addReport(input: { matchId?: string; reason: string; details?: string }): Promise<ReportRecord>;
   leaderboard(scope: LeaderboardScope, country?: string): Promise<LeaderboardEntry[]>;
   analytics(): Promise<AnalyticsSnapshot>;
+  /** Reserve one paid AI call against the global daily cap. */
+  takeAiTurn(limit: number, now?: number): Promise<boolean>;
 }
 
 interface GameWorldRpc {
@@ -63,6 +65,7 @@ interface GameWorldRpc {
   addReport(input: { matchId?: string; reason: string; details?: string }): Promise<ReportRecord>;
   leaderboard(scope: LeaderboardScope, country?: string): Promise<LeaderboardEntry[]>;
   analytics(): Promise<AnalyticsSnapshot>;
+  takeAiTurn(limit: number, now?: number): Promise<boolean>;
 }
 
 interface DoNamespace {
@@ -100,6 +103,7 @@ function localStore(mem: MemoryStore): StoreClient {
     addReport: async (input) => mem.addReport(input),
     leaderboard: async (scope, country) => mem.leaderboard(scope, country),
     analytics: async () => mem.analytics(),
+    takeAiTurn: async (limit, now) => mem.takeAiTurn(limit, now),
   };
 }
 
@@ -129,6 +133,7 @@ function remoteStore(stub: GameWorldRpc): StoreClient {
     addReport: (input) => stub.addReport(input),
     leaderboard: (scope, country) => stub.leaderboard(scope, country),
     analytics: () => stub.analytics(),
+    takeAiTurn: (limit, now) => stub.takeAiTurn(limit, now),
   };
 }
 

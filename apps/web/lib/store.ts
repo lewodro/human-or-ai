@@ -76,6 +76,8 @@ export interface QueueEntry {
   joinedAt: number;
   expiresAt: number;
   matchedMatchId?: string;
+  /** When the pairing happened; matched tickets are pruned 60s after this, not joinedAt. */
+  matchedAt?: number;
 }
 
 export type QueueJoinResult =
@@ -259,8 +261,19 @@ export class MemoryStore {
   events: EventRecord[] = [];
   reports: ReportRecord[] = [];
   readonly queue = new Map<string, QueueEntry>();
+  /** UTC-day -> AI calls used; persisted by GameWorld to cap paid model spend. */
+  readonly aiTurns = new Map<string, number>();
   /** Called when match history eviction drops an old match (lets durable stores delete it). */
   onMatchRemoved?: (matchId: string) => void;
+
+  /** Atomically reserve one AI call for this UTC day, or refuse once the cap is hit. */
+  takeAiTurn(limit: number, now = Date.now()): boolean {
+    const day = new Date(now).toISOString().slice(0, 10);
+    const used = this.aiTurns.get(day) ?? 0;
+    if (used >= limit) return false;
+    this.aiTurns.set(day, used + 1);
+    return true;
+  }
 
   constructor(opts: { seedDemo?: boolean } = {}) {
     const shouldSeed =
@@ -428,6 +441,7 @@ export class MemoryStore {
         startedAt: now,
       });
       entry.matchedMatchId = match.id;
+      entry.matchedAt = now;
       this.recordEvent("human_match_started", { matchId: match.id });
       return { status: "matched", match };
     }
@@ -476,8 +490,13 @@ export class MemoryStore {
   private pruneQueue(now: number): void {
     for (const [ticket, entry] of this.queue) {
       // Keep freshly matched tickets around long enough for the waiter's next poll.
-      const ttl = entry.matchedMatchId ? 60_000 : HUMAN_WAIT_MS + 5_000;
-      if (now - entry.joinedAt > ttl) this.queue.delete(ticket);
+      // Time the match window from matchedAt so a pairing late in the wait window still
+      // gets the full 60s for the waiter to pick up its match.
+      if (entry.matchedMatchId) {
+        if (now - (entry.matchedAt ?? entry.joinedAt) > 60_000) this.queue.delete(ticket);
+      } else if (now - entry.joinedAt > HUMAN_WAIT_MS + 5_000) {
+        this.queue.delete(ticket);
+      }
     }
   }
 

@@ -326,6 +326,22 @@ describe("MemoryStore human matchmaking queue", () => {
     expect(store.pollQueue({ ticket: first.ticket, sessionId: "a", now: t0 + 1_700 }).status).toBe("timeout");
   });
 
+  it("keeps a late pairing discoverable for the full 60s after matching", () => {
+    const store = makeStore();
+    const t0 = 5_000_000;
+    store.getOrCreateSession("a", "GB");
+    store.getOrCreateSession("b", "DE");
+    const a = store.joinQueue({ sessionId: "a", now: t0 });
+    if (a.status !== "waiting") throw new Error("expected waiting");
+    // b joins just inside a's 4s wait window, so the pairing happens ~t0 + 3.9s.
+    const b = store.joinQueue({ sessionId: "b", now: t0 + 3_900 });
+    expect(b.status).toBe("matched");
+    // Polling 61s after a joined is >60s from joinedAt, but only 57.1s after the pairing.
+    const polled = store.pollQueue({ ticket: a.ticket, sessionId: "a", now: t0 + 61_000 });
+    expect(polled.status).toBe("matched");
+    if (polled.status === "matched" && b.status === "matched") expect(polled.match.id).toBe(b.match.id);
+  });
+
   it("times out a lone waiter and never pairs two expired tickets", () => {
     const store = makeStore();
     const t0 = 2_000_000;
@@ -428,5 +444,20 @@ describe("MemoryStore human matches", () => {
     match.humanVotes = { a: { guess: "human", confidence: 70, at: now + 5_000 } };
     store.abandonActiveMatches("a");
     expect(match.abandonedBy).toEqual([]);
+  });
+});
+
+describe("MemoryStore.takeAiTurn (paid-model spend cap)", () => {
+  it("caps calls per UTC day and resets on the next UTC day", () => {
+    const store = makeStore();
+    const day1 = Date.UTC(2026, 11, 25, 12, 0, 0);
+    expect(store.takeAiTurn(2, day1)).toBe(true);
+    expect(store.takeAiTurn(2, day1 + 60_000)).toBe(true);
+    expect(store.takeAiTurn(2, day1 + 120_000)).toBe(false);
+    expect(store.takeAiTurn(2, day1 + 180_000)).toBe(false);
+    const day2 = Date.UTC(2026, 11, 26, 0, 1, 0);
+    expect(store.takeAiTurn(2, day2)).toBe(true);
+    expect(store.aiTurns.get("2026-12-25")).toBe(2);
+    expect(store.aiTurns.get("2026-12-26")).toBe(1);
   });
 });

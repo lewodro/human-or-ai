@@ -57,7 +57,8 @@ access to the whole game world:
 - `s:<sessionId>` anonymous sessions and ratings · `m:<matchId>` matches (including the
   serialized conversation memory, cached AI turns, adversarial categories, human votes/reveals)
   · `r:<personaKey>` persona Elo · `q:<ticket>` human queue entries · `v:<seq>` last 5,000 vote
-  records · `adv:<category>` adversarial counts · `rep:<id>` reports.
+  records · `adv:<category>` adversarial counts · `ai:<YYYY-MM-DD>` paid-AI call counter for
+  the daily spend cap · `rep:<id>` reports.
 - `ctx.blockConcurrencyWhile()` hydrates the in-memory `MemoryStore` from `ctx.storage` before
   the first RPC. Every mutation persists back to the object's SQLite storage, so state survives
   isolate eviction, cold starts, and Worker redeploys.
@@ -66,11 +67,19 @@ access to the whole game world:
 - State is cached in the DO's memory and flushed on each mutation; it is not re-read per request.
 - When match history exceeds 300 entries, the oldest match is trimmed from memory and deleted
   from storage via `onMatchRemoved`.
-- **Rate limits and daily token budgets are still in-process** (`apps/web/lib/limits.ts`), so
-  they are approximate per isolate and reset on cold starts. Move them into the DO or Redis
-  before a high-traffic launch.
+- **Rate limits and token budgets are in-process** (`apps/web/lib/limits.ts`), so they are
+  approximate per isolate and reset on cold starts. The **paid-AI daily call cap**
+  (`AI_DAILY_TURN_LIMIT`, default 2,500/day) is the exception: it is persisted in the DO
+  (`ai:<YYYY-MM-DD>`) and counted atomically before every DeepSeek opener/reply, so a spike or
+  many isolates cannot exceed it; past the cap rounds fall back to the free Workers AI binding
+  (then scripted replies).
 - The DO is one global object: simple and consistent, but all game writes serialize through
   it. That is ample for a beta; shard by region/match for scale.
+
+Security defaults: `GET /api/analytics` is closed (404) unless `ADMIN_TOKEN` is configured as a
+Worker secret and supplied via `?token=`, `x-admin-token`, or `Authorization: Bearer`; the
+session cookie is `HttpOnly; SameSite=Lax` and `Secure` on HTTPS; rate-limit keys use
+`cf-connecting-ip` before `x-forwarded-for`.
 
 Route handlers call `await getStore()`; on Workers it creates a **fresh** DO stub for each
 request (`env.GAME_WORLD.get(...)`). Do not cache stubs in module globals — reusing an I/O
@@ -218,7 +227,7 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
 
 ## Verification
 
-- `pnpm -r test` — 139 unit tests (shared 8, bot-engine 66, web 65).
+- `pnpm -r test` — 148 unit tests (shared 8, bot-engine 66, web 74).
 - `pnpm -r typecheck` — clean.
 - Local Workers runtime (2026-12-22, after quick-chat removal + DeepSeek/persona changes):
   - **131/131** Playwright checks against `wrangler dev --local` with the real `GAME_WORLD`
@@ -263,8 +272,13 @@ between instances. Configure an LLM provider key (or accept the scripted fallbac
 - [x] Standalone deploy live: `https://isithumanorai.pages.dev` (Pages front door) →
       `https://human-or-ai.humanorai.workers.dev` (Worker); no custom domain.
 - [x] Workers Paid active; 131/131 live Playwright checks pass.
-- [ ] Add `DEEPSEEK_API_KEY` secret to the Worker (currently live uses Workers AI).
-- [ ] Move rate limits/token budgets into shared storage (currently per isolate).
+- [x] `DEEPSEEK_API_KEY` secret added to the Worker; live `wrangler tail` logs show
+      `provider: "deepseek"` for `bot_opening` and `bot_turn`, with automatic Workers AI fallback
+      (and scripted replies if that also fails).
+- [ ] Set `ADMIN_TOKEN` secret on the Worker if you want `/api/analytics` reachable (it is closed
+      by default).
+- [ ] Move per-IP rate limits and token budgets into shared storage (currently per isolate; the
+      paid-AI daily cap is already global in the DO).
 - [ ] Add scheduled retention cleanup. The Terms say chat logs are kept at most 30 days;
       matches are capped at 300 and deleted when evicted, but no 30-day deletion job runs yet.
 - [ ] Add real moderation/report review and LLM error monitoring/alerting.

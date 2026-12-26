@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { ROUND_MS } from "@hoa/shared";
 import { ConversationMemory, Rng, createPersona, personaProfileKey, tierFromAccuracy } from "@hoa/bot-engine";
-import { getEngine } from "@/lib/engine";
+import { getAiDailyTurnLimit, getEngine, getFreeEngine } from "@/lib/engine";
 import { allowed } from "@/lib/limits";
 import { clientIp } from "@/lib/country";
 import { getSession } from "@/lib/session";
@@ -32,7 +32,12 @@ export async function POST(): Promise<NextResponse> {
   const memory = new ConversationMemory(persona.facts);
 
   // Generate the opening before the clock starts, so model latency never eats round time.
-  const opening = await (await getEngine()).opening({
+  // Paid-model calls are capped per UTC day in the Durable Object; past the cap we fall
+  // back to the free Workers AI binding (or scripted replies) so spend cannot run away.
+  const limit = await getAiDailyTurnLimit();
+  const usePaid = await store.takeAiTurn(limit);
+  if (!usePaid) console.warn(JSON.stringify({ event: "ai_budget_exhausted", limit }));
+  const opening = await (usePaid ? await getEngine() : await getFreeEngine()).opening({
     persona,
     difficulty,
     rng: new Rng(seed),

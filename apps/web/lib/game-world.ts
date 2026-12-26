@@ -42,6 +42,7 @@ const QUEUE = "q:";
 const VOTE = "v:";
 const ADVERSARIAL = "adv:";
 const REPORT = "rep:";
+const AI_TURN = "ai:";
 
 const MAX_STORED_VOTES = 5000;
 const voteKey = (seq: number) => `${VOTE}${String(seq).padStart(10, "0")}`;
@@ -73,13 +74,14 @@ export class GameWorld extends DurableObject<GameWorldEnv> {
 
   private async load(): Promise<void> {
     const { storage } = this.ctx;
-    const [sessions, matches, ratings, queue, votes, adversarial] = await Promise.all([
+    const [sessions, matches, ratings, queue, votes, adversarial, aiTurns] = await Promise.all([
       storage.list<SessionState>({ prefix: SESSION }),
       storage.list<SerializedMatch>({ prefix: MATCH }),
       storage.list<PersonaRating>({ prefix: RATING }),
       storage.list<QueueEntry>({ prefix: QUEUE }),
       storage.list<VoteRecord>({ prefix: VOTE }),
       storage.list<number>({ prefix: ADVERSARIAL }),
+      storage.list<number>({ prefix: AI_TURN }),
     ]);
 
     for (const session of sessions.values()) this.world.sessions.set(session.id, session);
@@ -88,6 +90,7 @@ export class GameWorld extends DurableObject<GameWorldEnv> {
       this.world.matches.set(match.id, match);
     }
     for (const [key, rating] of ratings) this.world.personaRatings.set(key.slice(RATING.length), rating);
+    for (const [key, count] of aiTurns) this.world.aiTurns.set(key.slice(AI_TURN.length), Number(count) || 0);
     for (const entry of queue.values()) {
       this.world.queue.set(entry.ticket, entry);
       this.queueKeys.add(entry.ticket);
@@ -268,6 +271,20 @@ export class GameWorld extends DurableObject<GameWorldEnv> {
   async leaderboard(scope: LeaderboardScope, country?: string): Promise<LeaderboardEntry[]> {
     await this.ready;
     return this.world.leaderboard(scope, country);
+  }
+
+  /**
+   * Reserve one paid-model call for the current UTC day (capped across all isolates).
+   * Persisted so a restart/redeploy cannot reset the daily spend cap.
+   */
+  async takeAiTurn(limit: number, now = Date.now()): Promise<boolean> {
+    await this.ready;
+    const allowed = this.world.takeAiTurn(limit, now);
+    if (allowed) {
+      const day = new Date(now).toISOString().slice(0, 10);
+      await this.ctx.storage.put(`${AI_TURN}${day}`, this.world.aiTurns.get(day) ?? 0);
+    }
+    return allowed;
   }
 
   async analytics(): Promise<AnalyticsSnapshot> {

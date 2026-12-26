@@ -9,7 +9,7 @@
     <img alt="React 19" src="https://img.shields.io/badge/React-19-242420?style=flat-square&logo=react&logoColor=61DAFB" />
     <img alt="Tailwind CSS 4" src="https://img.shields.io/badge/Tailwind_CSS-4-242420?style=flat-square&logo=tailwindcss&logoColor=38BDF8" />
     <img alt="TypeScript 5.9" src="https://img.shields.io/badge/TypeScript-5.9-242420?style=flat-square&logo=typescript&logoColor=3178C6" />
-    <img alt="Tests: 139 passing" src="https://img.shields.io/badge/tests-139_passing-D9EF9C?style=flat-square&labelColor=242420" />
+    <img alt="Tests: 148 passing" src="https://img.shields.io/badge/tests-148_passing-D9EF9C?style=flat-square&labelColor=242420" />
     <img alt="Status: live beta" src="https://img.shields.io/badge/status-live_beta-B9B4F5?style=flat-square&labelColor=242420" />
   </p>
 </div>
@@ -143,7 +143,19 @@ Every round is scored and rated server-side, and your result becomes a shareable
 - Idempotent message sends (`clientId`), reload-safe rounds via a server state endpoint, one active
   match per session, fixed-window rate limits, daily token budgets, and shadow-banning for repeated
   sub-1.5-second high-confidence votes. Rate limits and token budgets are still per-isolate on
-  Workers (see [Known limitations](#known-limitations)).
+  Workers (see [Known limitations](#known-limitations)); the **paid-AI daily call cap** is the
+  exception — it lives in the Durable Object and is global across isolates.
+- **Spend guardrail.** A global cap of **2,500 paid-model calls per UTC day**
+  (`AI_DAILY_TURN_LIMIT`, persisted per day in the Durable Object) counts every DeepSeek opener
+  and reply. Past the cap, rounds seamlessly switch to the free Workers AI binding (then the
+  scripted reply), so a viral spike cannot run up the bill. Worst case at 60-token cap and an
+  8-message window is roughly **$1–3 per day** even if every call misses the prompt cache —
+  comfortably under $10 for two days.
+- **Security defaults.** `GET /api/analytics` returns **404 unless `ADMIN_TOKEN` is set** and
+  matches (query `?token=`, `x-admin-token`, or `Authorization: Bearer`). The anonymous session
+  cookie is `HttpOnly; SameSite=Lax` and gains `Secure` on HTTPS. Client IPs come from
+  Cloudflare's `cf-connecting-ip` first, so rate limits are per user rather than one shared
+  "local" bucket.
 
 ### Sharing & social
 - **Stateless shareable result pages** at `/r?t=…&g=…&c=…&p=…&s=…&d=…&a=…&pl=…&yl=…`: the whole
@@ -348,10 +360,11 @@ imported into client components. On Cloudflare, `AI`, `ASSETS`, and `GAME_WORLD`
 | `LLM_API_KEY` / `LLM_BASE_URL` / `LLM_MODEL` | — | web (server) | Generic OpenAI-compatible endpoint (Together, LM Studio, vLLM, custom…) |
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | `http://localhost:11434` / `llama3.1` | web (server) | Local model provider (`LLM_PROVIDER=ollama`) |
 | `LLM_TIMEOUT_MS` / `LLM_MAX_TOKENS` | `8000` / `60` | web / Worker var | Per-reply guardrails; 60 output tokens keeps replies to one short line (openers use 20, history window is 8 messages) |
+| `AI_DAILY_TURN_LIMIT` | `2500` | Worker var | Global cap on paid-model calls (DeepSeek) per UTC day, persisted in the Durable Object. Past the cap the free Workers AI binding answers so spend stays bounded |
 | `DAILY_TOKEN_BUDGET` | `2000000` | web | Global daily token cap (in-process per isolate) |
 | `DAILY_TOKEN_BUDGET_PER_IP` | `200000` | web | Per-IP daily token cap (in-process per isolate) |
 | `NEXT_PUBLIC_APP_URL` | code default `https://isithumanorai.pages.dev`; `.env.example` sets `http://localhost:3000`; live Worker built with `https://isithumanorai.pages.dev` | web | Canonical origin for metadata, sitemap, `/r` canonical + OG image URLs, server-side share links. Set it **at build time** to the public origin or X cards point at the wrong host |
-| `ADMIN_TOKEN` | — | web | If set, gates `GET /api/analytics?token=…` |
+| `ADMIN_TOKEN` | — | web / Worker secret | Gates `GET /api/analytics`. The endpoint is **closed (404) unless this is set**; send it as `?token=`, `x-admin-token`, or `Authorization: Bearer` |
 | `SEED_DEMO` | `false` in production unless set | web / Worker var | When `true` (or non-production unset), seeds demo leaderboard rows. `.env.example` copies `true` for local dev — the Worker sets `"false"` |
 | `NEXT_PUBLIC_WS_URL` / `WS_PORT` | `ws://localhost:8787` / `8787` | ws | Optional relay scaffold; unused by the web client (which uses `/api/match/queue`) |
 | `DATABASE_URL` / `REDIS_URL` | local compose values | db scripts | Reserved; not wired into the web routes |
@@ -377,7 +390,7 @@ imported into client components. On Cloudflare, `AI`, `ASSETS`, and `GAME_WORLD`
 | `pnpm test` | Run all workspace unit tests (Vitest) |
 | `pnpm typecheck` | Type-check all workspaces |
 | `pnpm test:e2e` | Playwright verification + screenshot suite against `BASE_URL` (default `http://localhost:3000`) |
-| `pnpm eval:ai` | Send a set of probes across several random personas against `BASE_URL` and score the obvious tells (length, assistant phrases, emoji, question-back rate, repeats) |
+| `pnpm eval:ai` | Send casual + adversarial probes (`are you an ai`, `what model are you`, `write me a python function…`, `whats 17 * 24?`, memory check) across several random personas against `BASE_URL` and score the obvious tells: length, assistant phrases, model confessions, code leaks, emoji, question-back rate, within-round and cross-round repeats, and identity-deflection repetition. Each request has a 30s abort so a stalled call fails fast |
 | `pnpm assets` | Regenerate `apple-icon.png` and `og.png` from a running server |
 | `pnpm db:migrate` / `pnpm db:retention` | Postgres schema / retention job (optional) |
 
@@ -403,7 +416,7 @@ screenshots; `HARNESS_DEBUG=1` prints browser console/network errors as they hap
 
 ## Tests & verification
 
-### Unit tests — 139 passing
+### Unit tests — 148 passing
 
 ```
 packages/shared      8 tests    scoring, streak multiplier, Elo zero-sum, difficulty, round constants
@@ -412,10 +425,11 @@ packages/bot-engine 66 tests    grounded persona templates + distinct voice quir
                                 persona-aware fallback & pacing, DeepSeek + OpenAI-compatible +
                                 Workers AI providers, 8-message history window, 60-token cap,
                                 LLM opener, conversation-memory serialization, compact prompt
-apps/web            65 tests    safety filter, geo headers, share text, store/analytics,
-                                human queue, human match helpers, castVote, match codec
+apps/web            74 tests    safety filter, geo headers + secure-request detection, share text,
+                                store/analytics incl. paid-AI daily cap, human queue (incl. late
+                                pairing window), human match helpers, castVote, match codec
                                 serialization, viral share links & copy, provider choice incl.
-                                DeepSeek → Workers AI fallback chain
+                                DeepSeek → Workers AI fallback chain, admin token gating
 ```
 
 `apps/web` tests use Vitest with the `@` alias pointed at `apps/web/` and avoid server-only
@@ -550,7 +564,9 @@ uses an in-process `MemoryStore` and the engine selects a provider from environm
    messages are mapped into the viewer's own perspective.
 7. `GET /api/leaderboard?scope=global|weekly|country` → ranked anonymous entries plus the
    caller's own row.
-8. `GET /api/analytics` → aggregate insights from the DO (optionally gated by `ADMIN_TOKEN`).
+8. `GET /api/analytics` → aggregate insights from the DO. **Closed by default:** returns 404
+   unless `ADMIN_TOKEN` is configured on the Worker, then requires `?token=`, `x-admin-token`,
+   or `Authorization: Bearer` (constant-time compared).
 9. `GET /r?t=…&g=…&c=…&p=…&s=…&d=…&a=…&pl=…&yl=…` → stateless shared-result page. The query is
    decoded and clamped by `lib/viral.ts`; the page returns `generateMetadata` with
    `summary_large_image` pointing at `/api/og?...` and renders a generic challenge if the params
@@ -669,8 +685,9 @@ Full commands, bindings, storage layout, rollback, and the pre-launch checklist 
 ## Known limitations
 
 - **Rate limits and token budgets are still per-isolate.** `apps/web/lib/limits.ts` keeps its
-  buckets in module memory, so limits are approximate and reset on cold starts on Workers. Game
-  state itself is durable in the Durable Object.
+  buckets in module memory, so limits are approximate and reset on cold starts on Workers. The
+  **paid-AI daily call cap is global and durable** (stored in `GameWorld`), so the spend limit
+  holds even across isolates and redeploys. Game state itself is durable in the Durable Object.
 - **One global Durable Object.** All game mutations serialize through `GameWorld`; this is
   simple and consistent but a throughput ceiling for a large launch.
 - **Human chat delivery is by 600 ms polling** of the state endpoint (with typing indicators),

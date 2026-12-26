@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientIp, countryFromHeaders, countryLabel } from "../lib/country";
+import { clientIp, countryFromHeaders, countryLabel, isSecureRequest } from "../lib/country";
 
 describe("countryFromHeaders", () => {
   it("prefers the Vercel header, then Cloudflare", () => {
@@ -31,6 +31,12 @@ describe("countryLabel", () => {
 });
 
 describe("clientIp", () => {
+  it("prefers Cloudflare's cf-connecting-ip header", () => {
+    expect(
+      clientIp(new Headers({ "cf-connecting-ip": "203.0.113.7", "x-forwarded-for": "198.51.100.1, 10.0.0.1" })),
+    ).toBe("203.0.113.7");
+  });
+
   it("takes the first forwarded address", () => {
     expect(clientIp(new Headers({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }))).toBe("203.0.113.9");
   });
@@ -38,5 +44,19 @@ describe("clientIp", () => {
   it("falls back to x-real-ip and then local", () => {
     expect(clientIp(new Headers({ "x-real-ip": "198.51.100.4" }))).toBe("198.51.100.4");
     expect(clientIp(new Headers())).toBe("local");
+  });
+});
+
+describe("isSecureRequest", () => {
+  it("detects HTTPS from the forwarded proto and Cloudflare visitor header", () => {
+    expect(isSecureRequest(new Headers({ "x-forwarded-proto": "https" }))).toBe(true);
+    expect(isSecureRequest(new Headers({ "x-forwarded-proto": "https, http" }))).toBe(true);
+    expect(isSecureRequest(new Headers({ "cf-visitor": '{"scheme":"https"}' }))).toBe(true);
+  });
+
+  it("is false for plain HTTP, malformed visitor headers and localhost", () => {
+    expect(isSecureRequest(new Headers({ "x-forwarded-proto": "http" }))).toBe(false);
+    expect(isSecureRequest(new Headers({ "cf-visitor": "not-json" }))).toBe(false);
+    expect(isSecureRequest(new Headers())).toBe(false);
   });
 });

@@ -198,7 +198,11 @@ missing key, HTTP error, timeout, empty reply or AI-leak either falls back to th
 provider (no key) or to the persona-aware scripted reply (call failed / duplicate), so a round
 never crashes. The engine logs `[bot-engine] <provider> failed…` on provider failures, and the
 web routes log `{ event: "bot_opening" | "bot_turn", provider, … }` per AI turn (no user text).
-The daily token budget is enforced by the web layer (in-process per isolate).
+The daily token budget is enforced by the web layer (in-process per isolate). The **paid-model
+spend cap** is different: every DeepSeek opener/reply reserves one slot from a global
+`AI_DAILY_TURN_LIMIT` counter (default 2,500/UTC day) persisted in the Durable Object; once
+exhausted the request uses a free-only engine (`WorkersAIProvider` binding, else canned), so the
+round still works and DeepSeek spend is bounded. Live evaluation: `pnpm eval:ai` (see README).
 
 ### Persona-aware fallback (`src/fallback.ts`)
 
@@ -218,7 +222,7 @@ The returned turn reports `provider: "canned"` (scripted path), `"fallback"` (re
 
 `packages/bot-engine/tests` (66 tests):
 
-- `persona.test.ts` (6): determinism, variety, low-effort presence, grounded templates + no forced slang, fact count, easy-vs-hard style
+- `persona.test.ts` (6): determinism, variety, low-effort presence, grounded templates + distinct typing quirks + no forced slang, fact count, easy-vs-hard style
 - `humanizer.test.ts` (12): markdown stripping, AI/assistant-leak fallback, length cap, sentence-aware truncation, typo application, splitting, no slang injection, tone mirroring, lowercase, determinism, crying-emoji-only output
 - `latency-adversarial.test.ts` (8): latency segment invariants, no pauses on easy, pauses on hard; adversarial detection per category, non-English detection, guidance never asks for a confession
 - `engine.test.ts` (4): difficulty tiers (including hard default for new players), engine integration with a deliberately leaky fake provider, memory consistency and adversarial logging, tell derivation for consistent timing / zero typos
@@ -228,7 +232,8 @@ The returned turn reports `provider: "canned"` (scripted path), `"fallback"` (re
 - `memory.test.ts` (2): `ConversationMemory.serialize()` / `fromSerialized()` round-trip, snapshot isolation, empty/missing snapshot safety
 
 Across the workspace: `packages/shared` 8 tests (scoring/Elo/difficulty + `ROUND_MS = 60_000`,
-`HUMAN_WAIT_MS = 4_000`), `packages/bot-engine` 66, and `apps/web` 64 (safety, geo, share,
-store/analytics, human queue/matches, `castVote`, match codec, viral share links/copy,
-provider priority) — **139 unit tests total**. The Playwright browser suite has **131 checks**
+`HUMAN_WAIT_MS = 4_000`), `packages/bot-engine` 66, and `apps/web` 74 (safety, geo + secure-request detection, share,
+store/analytics, paid-AI daily cap, human queue/matches, `castVote`, match codec, viral share
+links/copy, provider priority + DeepSeek→Workers AI fallback chain, admin gating) —
+**148 unit tests total**. The Playwright browser suite has **131 checks**
 (see the README for the latest run and report).

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { headers } from "next/headers";
 import { Rng, personaProfileKey } from "@hoa/bot-engine";
-import { getEngine } from "@/lib/engine";
+import { getAiDailyTurnLimit, getEngine, getFreeEngine } from "@/lib/engine";
 import { allowed, chargeTokens, estimateTokens } from "@/lib/limits";
 import { clientIp } from "@/lib/country";
 import { checkMessage, stripLinks } from "@/lib/safety";
@@ -105,7 +105,12 @@ export async function POST(
   await store.addMessage(id, { side: "player", text });
 
   const rng = new Rng(match.seed + (playerMessageAt + 1) * 7919);
-  const turn = await (await getEngine()).respond({
+  // Global daily cap on paid AI calls (persisted in the Durable Object). Once reached,
+  // the free Workers AI binding (or scripted fallback) answers so spend stays bounded.
+  const aiLimit = await getAiDailyTurnLimit();
+  const usePaid = await store.takeAiTurn(aiLimit);
+  if (!usePaid) console.warn(JSON.stringify({ event: "ai_budget_exhausted", limit: aiLimit }));
+  const turn = await (usePaid ? await getEngine() : await getFreeEngine()).respond({
     persona: match.persona,
     memory: match.memory,
     playerText: text,
